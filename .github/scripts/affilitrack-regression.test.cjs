@@ -49,6 +49,11 @@ test('status classifier recognizes invalid, frozen, payable, and unknown states 
     ['Processing', 'PROCESSING'],
     ['Pending', 'PROCESSING'],
     ['Belum dibayar', 'UNPAID'],
+    ['Belum lunas', 'UNPAID'],
+    ['Tidak dibayar', 'UNPAID'],
+    ['Not paid', 'UNPAID'],
+    ['Not settled', 'UNPAID'],
+    ['Pending payment', 'UNPAID'],
     ['Awaiting payment', 'UNPAID'],
     ['', 'UNKNOWN'],
     ['Status baru dari platform', 'UNKNOWN']
