@@ -1,5 +1,5 @@
 name: Build AffiliTrack Studio APK
-# Rebuild trigger for the latest V1.2 HTML source.
+# Rebuild trigger for the latest V1.3 HTML source.
 
 on:
   workflow_dispatch:
@@ -31,6 +31,8 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Run AffiliTrack regression tests
+        run: node --test .github/scripts/affilitrack-regression.test.cjs
       - name: Prepare app
         run: |
           mkdir -p www
