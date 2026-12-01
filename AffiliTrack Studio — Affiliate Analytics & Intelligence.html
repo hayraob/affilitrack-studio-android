@@ -1244,12 +1244,12 @@
           .replace(/[\u0300-\u036f]/g, '')
           .toLowerCase()
           .trim()
-          .replace(/[\u2010-\u2015]/g, '-')
-          .replace(/[_/]+/g, ' ')
+          .replace(/[\u2010-\u2015]/g, ' ')
+          .replace(/[-_/]+/g, ' ')
           .replace(/\s+/g, ' ');
         if (!s) return 'UNKNOWN';
         // Negative/reversed states take priority over positive words in mixed labels.
-        if (/\b(disqualif\w*|ineligible|not eligible|invalid|cancel(?:led|ed|ation)?|batal|refund(?:ed)?|returned|dikembalikan|ditolak|rejected|void(?:ed)?|failed|gagal|tidak memenuhi(?: syarat)?|tidak layak)\b/.test(s)) return 'INELIGIBLE';
+        if (/\b(disqualif\w*|ineligible|not eligible|invalid|cancel\w*|dibatalkan|batal|refund\w*|returned|dikembalikan|ditolak|rejected|void\w*|failed|gagal|tidak memenuhi(?: syarat)?|tidak layak)\b/.test(s)) return 'INELIGIBLE';
         if (/\b(frozen|freeze|dibekukan|beku|on hold|hold|ditahan|suspend(?:ed)?|withheld)\b/.test(s)) return 'FROZEN';
         if (/\b(paid|settled|completed|lunas|cair|dibayarkan|sudah dibayar|selesai)\b/.test(s)) return 'PAID';
         if (/\b(unpaid|awaiting|belum dibayar|menunggu pembayaran|menunggu pencairan|not paid|payment pending)\b/.test(s)) return 'UNPAID';
