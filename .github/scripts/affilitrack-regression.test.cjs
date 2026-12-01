@@ -32,6 +32,7 @@ test('status classifier recognizes invalid, frozen, payable, and unknown states 
   const cases = [
     ['Disqualified', 'INELIGIBLE'],
     ['Tidak memenuhi syarat', 'INELIGIBLE'],
+    ['Belum memenuhi syarat', 'INELIGIBLE'],
     ['Cancelled', 'INELIGIBLE'],
     ['Canceled', 'INELIGIBLE'],
     ['Cancellation', 'INELIGIBLE'],
