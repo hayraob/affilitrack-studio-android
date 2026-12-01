@@ -34,6 +34,8 @@ test('status classifier recognizes invalid, frozen, payable, and unknown states 
     ['Tidak memenuhi syarat', 'INELIGIBLE'],
     ['Cancelled', 'INELIGIBLE'],
     ['Canceled', 'INELIGIBLE'],
+    ['Cancellation', 'INELIGIBLE'],
+    ['not-eligible', 'INELIGIBLE'],
     ['Dibatalkan', 'INELIGIBLE'],
     ['Refunded', 'INELIGIBLE'],
     ['Paid but cancelled', 'INELIGIBLE'],
