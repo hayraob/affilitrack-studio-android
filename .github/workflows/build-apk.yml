@@ -7,6 +7,12 @@ on:
     paths:
       - "*.html"
       - ".github/workflows/build-apk.yml"
+      - ".github/scripts/**"
+  pull_request:
+    paths:
+      - "*.html"
+      - ".github/workflows/build-apk.yml"
+      - ".github/scripts/**
 
 permissions:
   contents: read
