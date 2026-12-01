@@ -1273,6 +1273,20 @@
           : (Number(record.estComm) || 0);
       }
 
+      function getExactRowFingerprint(row) {
+        const normalized = Array.isArray(row) ? [...row] : [];
+        while (normalized.length && (normalized[normalized.length - 1] === null
+          || normalized[normalized.length - 1] === undefined
+          || String(normalized[normalized.length - 1]).trim() === '')) {
+          normalized.pop();
+        }
+        return JSON.stringify(normalized.map(value => {
+          if (value && typeof value === 'object' && Object.prototype.toString.call(value) === '[object Date]'
+            && !isNaN(value.getTime())) return value.toISOString();
+          return typeof value === 'string' ? value.trim() : value;
+        }));
+      }
+
       // --- V1.3: Local/Offline TikTok Video ID Timestamp Decoder (BigInt, Asia/Jakarta WIB) ---
       function formatWibUploadStamp(dateObj) {
         if (!dateObj || isNaN(dateObj.getTime())) return null;
@@ -1391,18 +1405,8 @@
           const gmvNum = parseIdNumber(get('gmv'));
           const estStdNum = parseIdNumber(get('estStd'));
 
-          // Exact row fingerprint: preserve rows when ANY column differs (status, actual commission,
-          // tax, settlement date, etc.) while still removing truly identical repeated rows.
-          const fingerprintRow = Array.isArray(r) ? [...r] : [];
-          while (fingerprintRow.length && (fingerprintRow[fingerprintRow.length - 1] === null
-            || fingerprintRow[fingerprintRow.length - 1] === undefined
-            || String(fingerprintRow[fingerprintRow.length - 1]).trim() === '')) {
-            fingerprintRow.pop();
-          }
-          const compositeKey = JSON.stringify(fingerprintRow.map(value => {
-            if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
-            return typeof value === 'string' ? value.trim() : value;
-          }));
+          // Exact row fingerprint includes every meaningful source column.
+          const compositeKey = getExactRowFingerprint(r);
           if (seen.has(compositeKey)) { exactDuplicates++; continue; }
           seen.add(compositeKey);
 
