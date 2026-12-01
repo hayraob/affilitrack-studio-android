@@ -12,7 +12,7 @@ on:
     paths:
       - "*.html"
       - ".github/workflows/build-apk.yml"
-      - ".github/scripts/**
+      - ".github/scripts/**"
 
 permissions:
   contents: read
