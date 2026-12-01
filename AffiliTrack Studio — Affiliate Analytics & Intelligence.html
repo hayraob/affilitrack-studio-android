@@ -1146,7 +1146,9 @@
         PAID: { label: 'Sudah dibayar', color: '#059669', badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25' },
         PROCESSING: { label: 'Dalam proses', color: '#0284c7', badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/25' },
         UNPAID: { label: 'Belum dibayar', color: '#d97706', badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25' },
-        INELIGIBLE: { label: 'Tidak memenuhi syarat', color: '#e11d48', badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25' },
+        INELIGIBLE: { label: 'Tidak memenuhi syarat / batal', color: '#e11d48', badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25' },
+        FROZEN: { label: 'Dibekukan / ditahan', color: '#7c3aed', badge: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/25' },
+        UNKNOWN: { label: 'Status belum dikenali — perlu diperiksa', color: '#64748b', badge: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25' },
       };
 
       const state = {
@@ -1237,16 +1239,41 @@
       function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
       function normalizeStatus(raw) {
-        const s = String(raw || '').trim().toLowerCase();
-        if (!s) return 'PROCESSING';
-        if (s.includes('sudah dibayar') || s === 'settled' || s === 'completed' || s === 'paid' || s.includes('selesai')) return 'PAID';
-        if (s.includes('dalam proses') || s === 'pending' || s === 'processing' || s.includes('diproses')) return 'PROCESSING';
-        if (s.includes('awaiting') || s.includes('belum dibayar') || s.includes('menunggu') || s === 'unpaid') return 'UNPAID';
-        if (s.includes('tidak memenuhi') || s.includes('ineligible') || s.includes('cancel') || s.includes('batal') || s.includes('refund')) return 'INELIGIBLE';
-        return 'PROCESSING';
+        const s = String(raw ?? '')
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .trim()
+          .replace(/[\u2010-\u2015]/g, '-')
+          .replace(/[_/]+/g, ' ')
+          .replace(/\s+/g, ' ');
+        if (!s) return 'UNKNOWN';
+        // Negative/reversed states take priority over positive words in mixed labels.
+        if (/\b(disqualif\w*|ineligible|not eligible|invalid|cancel(?:led|ed|ation)?|batal|refund(?:ed)?|returned|dikembalikan|ditolak|rejected|void(?:ed)?|failed|gagal|tidak memenuhi(?: syarat)?|tidak layak)\b/.test(s)) return 'INELIGIBLE';
+        if (/\b(frozen|freeze|dibekukan|beku|on hold|hold|ditahan|suspend(?:ed)?|withheld)\b/.test(s)) return 'FROZEN';
+        if (/\b(paid|settled|completed|lunas|cair|dibayarkan|sudah dibayar|selesai)\b/.test(s)) return 'PAID';
+        if (/\b(unpaid|awaiting|belum dibayar|menunggu pembayaran|menunggu pencairan|not paid|payment pending)\b/.test(s)) return 'UNPAID';
+        if (/\b(processing|in process|dalam proses|diproses|sedang diproses|pending|under review|review|menunggu)\b/.test(s)) return 'PROCESSING';
+        return 'UNKNOWN';
       }
 
-      // --- V1.2: Local/Offline TikTok Video ID Timestamp Decoder (BigInt, Asia/Jakarta WIB) ---
+      function isPotentialStatus(statusKey) {
+        return statusKey === 'PAID' || statusKey === 'PROCESSING' || statusKey === 'UNPAID';
+      }
+
+      function getPotentialCommission(record) {
+        if (record.statusKey === 'PAID') return Number(record.finalEarned) || 0;
+        if (record.statusKey === 'PROCESSING' || record.statusKey === 'UNPAID') return Number(record.estComm) || 0;
+        return 0;
+      }
+
+      function getStatusAmount(record) {
+        return record.statusKey === 'PAID'
+          ? (Number(record.finalEarned) || 0)
+          : (Number(record.estComm) || 0);
+      }
+
+      // --- V1.3: Local/Offline TikTok Video ID Timestamp Decoder (BigInt, Asia/Jakarta WIB) ---
       function formatWibUploadStamp(dateObj) {
         if (!dateObj || isNaN(dateObj.getTime())) return null;
         try {
@@ -1364,8 +1391,18 @@
           const gmvNum = parseIdNumber(get('gmv'));
           const estStdNum = parseIdNumber(get('estStd'));
 
-          // Composite row identity preserves multi-SKU rows under the same ID pesanan
-          const compositeKey = [orderId, skuId, productId || productName, contentId, priceNum ?? '', unitsNum ?? '', gmvNum ?? '', estStdNum ?? '', orderDateRaw].join('|');
+          // Exact row fingerprint: preserve rows when ANY column differs (status, actual commission,
+          // tax, settlement date, etc.) while still removing truly identical repeated rows.
+          const fingerprintRow = Array.isArray(r) ? [...r] : [];
+          while (fingerprintRow.length && (fingerprintRow[fingerprintRow.length - 1] === null
+            || fingerprintRow[fingerprintRow.length - 1] === undefined
+            || String(fingerprintRow[fingerprintRow.length - 1]).trim() === '')) {
+            fingerprintRow.pop();
+          }
+          const compositeKey = JSON.stringify(fingerprintRow.map(value => {
+            if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+            return typeof value === 'string' ? value.trim() : value;
+          }));
           if (seen.has(compositeKey)) { exactDuplicates++; continue; }
           seen.add(compositeKey);
 
@@ -1418,7 +1455,12 @@
 
         return {
           records,
-          quality: { rawRowCount: matrix.length, validRowCount: records.length, emptyRows, exactDuplicates, uniqueOrderCount: new Set(records.map(r => r.orderId)).size }
+          quality: {
+            rawRowCount: matrix.length, validRowCount: records.length, emptyRows, exactDuplicates,
+            uniqueOrderCount: new Set(records.map(r => r.orderId)).size,
+            frozenStatusCount: records.filter(r => r.statusKey === 'FROZEN').length,
+            unknownStatusCount: records.filter(r => r.statusKey === 'UNKNOWN').length
+          }
         };
       }
 
@@ -1593,7 +1635,7 @@
         const currDays = new Set(uniqueDays.slice(uniqueDays.length - half));
         const sum = set => {
           let units = 0, comm = 0;
-          dated.forEach(r => { if (!set.has(r.orderDateIso)) return; units += r.units; if (r.statusKey !== 'INELIGIBLE') comm += (r.statusKey === 'PAID' ? r.finalEarned : r.estComm); });
+          dated.forEach(r => { if (!set.has(r.orderDateIso)) return; units += r.units; comm += getPotentialCommission(r); });
           return { units, comm };
         };
         const prev = sum(prevDays), curr = sum(currDays);
@@ -1620,17 +1662,22 @@
       }
 
       function renderKPIs(data, pop) {
-        const grp = { PAID: { orders: new Set(), units: 0, est: 0, act: 0 }, PROCESSING: { orders: new Set(), units: 0, est: 0, act: 0 }, UNPAID: { orders: new Set(), units: 0, est: 0, act: 0 }, INELIGIBLE: { orders: new Set(), units: 0, est: 0, act: 0 } };
+        const makeStatusGroup = () => ({ orders: new Set(), units: 0, est: 0, act: 0 });
+        const grp = {
+          PAID: makeStatusGroup(), PROCESSING: makeStatusGroup(), UNPAID: makeStatusGroup(),
+          INELIGIBLE: makeStatusGroup(), FROZEN: makeStatusGroup(), UNKNOWN: makeStatusGroup()
+        };
         const allOrders = new Set(), validOrders = new Set();
         let totalGmv = 0, validGmv = 0, units = 0, refunds = 0, totalEst = 0, totalBonus = 0, totalTax = 0, totalShare = 0;
-
         for (const r of data) {
-          const g = grp[r.statusKey];
+          const g = grp[r.statusKey] || grp.UNKNOWN;
           g.orders.add(r.orderId); g.units += r.units; g.est += r.estComm; g.act += r.finalEarned;
-          allOrders.add(r.orderId); totalGmv += r.gmv; units += r.units; refunds += r.refunds; totalEst += r.estComm;
-          totalBonus += (r.statusKey === 'PAID' ? r.actBonus : r.estBonus);
-          totalTax += r.taxes; totalShare += r.partnerShare;
-          if (r.statusKey !== 'INELIGIBLE') { validOrders.add(r.orderId); validGmv += r.gmv; }
+          allOrders.add(r.orderId); totalGmv += r.gmv; units += r.units; refunds += r.refunds;
+          if (isPotentialStatus(r.statusKey)) {
+            totalEst += r.estComm; totalTax += r.taxes; totalShare += r.partnerShare;
+            validOrders.add(r.orderId); validGmv += r.gmv;
+            totalBonus += (r.statusKey === 'PAID' ? r.actBonus : r.estBonus);
+          }
         }
 
         const totalValidPot = grp.PAID.act + grp.PROCESSING.est + grp.UNPAID.est;
@@ -1661,7 +1708,8 @@
         document.getElementById('kpiPaidSub').textContent = `${formatNum(grp.PAID.orders.size)} pesanan • ${formatNum(grp.PAID.units)} unit`;
         document.getElementById('kpiProcessingSub').textContent = `${formatNum(grp.PROCESSING.orders.size)} pesanan • ${formatNum(grp.PROCESSING.units)} unit`;
         document.getElementById('kpiUnpaidSub').textContent = `${formatNum(grp.UNPAID.orders.size)} pesanan • ${formatNum(grp.UNPAID.units)} unit`;
-        document.getElementById('kpiIneligibleSub').textContent = `${formatNum(grp.INELIGIBLE.orders.size)} pesanan • ${ineligPct}% batal`;
+        document.getElementById('kpiIneligibleSub').textContent =
+          `${formatNum(grp.INELIGIBLE.orders.size)} pesanan • ${ineligPct}% batal | Ditahan: ${formatIDR(grp.FROZEN.est)} | Perlu cek: ${formatIDR(grp.UNKNOWN.est)}`;
 
         document.getElementById('kpiEstTotal').textContent = formatIDR(totalEst);
         document.getElementById('kpiEstVsActSub').textContent = `Aktual cair: ${formatIDR(grp.PAID.act)}`;
@@ -1727,11 +1775,13 @@
           const dt = useSettle ? r.settleDate : r.orderDate;
           if (!dt) continue;
           const k = getBucketKey(dt, state.trendGranularity);
-          if (!buckets.has(k)) buckets.set(k, { paid: 0, pending: 0, inelig: 0, gmv: 0, units: 0, orders: new Set() });
+          if (!buckets.has(k)) buckets.set(k, { paid: 0, pending: 0, inelig: 0, frozen: 0, unknown: 0, gmv: 0, units: 0, orders: new Set() });
           const b = buckets.get(k);
           if (r.statusKey === 'PAID') b.paid += r.finalEarned;
+          else if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') b.pending += r.estComm;
           else if (r.statusKey === 'INELIGIBLE') b.inelig += r.estComm;
-          else b.pending += r.estComm;
+          else if (r.statusKey === 'FROZEN') b.frozen += r.estComm;
+          else b.unknown += r.estComm;
           b.gmv += r.gmv; b.units += r.units; b.orders.add(r.orderId);
         }
         const keys = Array.from(buckets.keys()).sort();
@@ -1749,7 +1799,9 @@
           datasets = [
             { label: 'Sudah Dibayar', data: keys.map(k => Math.round(buckets.get(k).paid)), backgroundColor: '#059669', borderRadius: 4 },
             { label: 'Proses / Belum', data: keys.map(k => Math.round(buckets.get(k).pending)), backgroundColor: '#0284c7', borderRadius: 4 },
-            { label: 'Batal', data: keys.map(k => Math.round(buckets.get(k).inelig)), backgroundColor: '#fda4af', borderRadius: 4 },
+            { label: 'Batal / Tidak Memenuhi Syarat', data: keys.map(k => Math.round(buckets.get(k).inelig)), backgroundColor: '#fda4af', borderRadius: 4 },
+            { label: 'Dibekukan / Ditahan', data: keys.map(k => Math.round(buckets.get(k).frozen)), backgroundColor: '#8b5cf6', borderRadius: 4 },
+            { label: 'Status Belum Dikenali', data: keys.map(k => Math.round(buckets.get(k).unknown)), backgroundColor: '#94a3b8', borderRadius: 4 },
           ];
         } else if (state.trendMetric === 'settlement') {
           isCurr = true; datasets = [{ label: 'Komisi Cair', data: keys.map(k => Math.round(buckets.get(k).paid)), backgroundColor: '#059669', borderRadius: 5 }];
@@ -1776,7 +1828,7 @@
         data.forEach(r => {
           if (!rawMap.has(r.statusRaw)) rawMap.set(r.statusRaw, { raw: r.statusRaw, key: r.statusKey, orders: new Set(), units: 0, val: 0 });
           const s = rawMap.get(r.statusRaw);
-          s.orders.add(r.orderId); s.units += r.units; s.val += (r.statusKey === 'PAID' ? r.finalEarned : r.estComm);
+          s.orders.add(r.orderId); s.units += r.units; s.val += getStatusAmount(r);
         });
         const items = Array.from(rawMap.values()).sort((a, b) => b.val - a.val);
 
@@ -1824,10 +1876,11 @@
           const k = r.productId || r.productName;
           if (!map.has(k)) map.set(k, { key: k, name: r.productName, shop: r.shopName, rateStr: r.rateStr || '-', orders: new Set(), validOrders: new Set(), units: 0, refunds: 0, gmv: 0, paidComm: 0, pendingComm: 0, validComm: 0 });
           const p = map.get(k);
-          p.orders.add(r.orderId); if (r.statusKey !== 'INELIGIBLE') p.validOrders.add(r.orderId);
+          p.orders.add(r.orderId); if (isPotentialStatus(r.statusKey)) p.validOrders.add(r.orderId);
           p.units += r.units; p.refunds += r.refunds; p.gmv += r.gmv;
-          if (r.statusKey === 'PAID') { p.paidComm += r.finalEarned; p.validComm += r.finalEarned; }
-          else if (r.statusKey !== 'INELIGIBLE') { p.pendingComm += r.estComm; p.validComm += r.estComm; }
+          if (r.statusKey === 'PAID') p.paidComm += r.finalEarned;
+          if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') p.pendingComm += r.estComm;
+          p.validComm += getPotentialCommission(r);
         }
         return Array.from(map.values());
       }
@@ -1887,13 +1940,16 @@
           const sh = shopMap.get(r.shopName);
           sh.orders.add(r.orderId); if (r.statusKey === 'INELIGIBLE') sh.inelig.add(r.orderId);
           sh.units += r.units; sh.gmv += r.gmv;
-          if (r.statusKey === 'PAID') sh.paid += r.finalEarned; else if (r.statusKey !== 'INELIGIBLE') sh.pending += r.estComm;
+          if (r.statusKey === 'PAID') sh.paid += r.finalEarned;
+          else if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') sh.pending += r.estComm;
 
           const ck = `${r.contentType}||${r.contentId}`;
           if (!cidMap.has(ck)) cidMap.set(ck, { id: r.contentId, type: r.contentType, uploadInfo: r.uploadDateInfo || resolveContentUploadDate(r.contentId), units: 0, paid: 0, pending: 0 });
           const c = cidMap.get(ck);
           if (!c.uploadInfo.valid && r.uploadDateInfo?.valid) c.uploadInfo = r.uploadDateInfo;
-          c.units += r.units; if (r.statusKey === 'PAID') c.paid += r.finalEarned; else if (r.statusKey !== 'INELIGIBLE') c.pending += r.estComm;
+          c.units += r.units;
+          if (r.statusKey === 'PAID') c.paid += r.finalEarned;
+          else if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') c.pending += r.estComm;
         });
 
         document.getElementById('shopTableBody').innerHTML = Array.from(shopMap.values()).sort((a, b) => (b.paid + b.pending) - (a.paid + a.pending)).map(s => {
@@ -1921,6 +1977,8 @@
         const paidTotal = data.reduce((s, r) => s + r.finalEarned, 0);
         const pendingTotal = data.filter(r => r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID').reduce((s, r) => s + r.estComm, 0);
         const ineligTotal = data.filter(r => r.statusKey === 'INELIGIBLE').reduce((s, r) => s + r.estComm, 0);
+        const frozenTotal = data.filter(r => r.statusKey === 'FROZEN').reduce((s, r) => s + r.estComm, 0);
+        const unknownTotal = data.filter(r => r.statusKey === 'UNKNOWN').reduce((s, r) => s + r.estComm, 0);
         const validTotal = paidTotal + pendingTotal;
         const uniqueOrders = new Set(data.map(r => r.orderId)).size;
         const ineligOrders = new Set(data.filter(r => r.statusKey === 'INELIGIBLE').map(r => r.orderId)).size;
@@ -1935,7 +1993,7 @@
           if (!cidMap.has(r.contentId)) cidMap.set(r.contentId, { id: r.contentId, type: r.contentType, units: 0, gmv: 0, validComm: 0, days: new Set(), products: new Set() });
           const c = cidMap.get(r.contentId);
           c.units += r.units; c.gmv += r.gmv;
-          if (r.statusKey !== 'INELIGIBLE') c.validComm += (r.statusKey === 'PAID' ? r.finalEarned : r.estComm);
+          c.validComm += getPotentialCommission(r);
           if (r.orderDateIso) c.days.add(r.orderDateIso);
           c.products.add(r.productName);
         });
@@ -2058,7 +2116,7 @@
         `).join('') || `<p class="text-xs muted col-span-3">Data ID Konten tidak tersedia.</p>`;
 
         document.getElementById('actionPlanList').innerHTML = [
-          { h: 'Hari Ini', t: topContent ? `Review ID Konten ${topContent.id} (${formatIDR(topContent.validComm)}) & pantau ${formatIDR(pendingTotal)} komisi pending.` : `Pantau ${formatIDR(pendingTotal)} komisi dalam proses.` },
+          { h: 'Hari Ini', t: `${topContent ? `Review ID Konten ${topContent.id} (${formatIDR(topContent.validComm)}) • pantau ${formatIDR(pendingTotal)} pending` : `Pantau ${formatIDR(pendingTotal)} komisi pending`} • Dibekukan: ${formatIDR(frozenTotal)} • Perlu cek: ${formatIDR(unknownTotal)}.` },
           { h: 'Minggu Ini', t: topByComm ? `Buat 2–3 variasi konten untuk "${topByComm.name.slice(0, 44)}…" dan uji produk dengan rate lebih optimal.` : 'Uji variasi konten pada produk dengan rasio sukses terbaik.' },
           { h: 'Jangka Panjang', t: 'Diversifikasi produk dan konten agar tidak bergantung pada satu sumber penjualan, serta evaluasi tren bulanan.' },
         ].map(a => `<div class="p-3.5 rounded-2xl subtle flex items-start gap-3"><span class="px-2.5 py-1 rounded-lg bg-[#111214] dark:bg-white text-white dark:text-[#111214] text-[10px] font-bold uppercase shrink-0">${a.h}</span><p class="text-xs leading-relaxed">${escapeHtml(a.t)}</p></div>`).join('');
@@ -2069,7 +2127,7 @@
           if (!dailyMap.has(r.orderDateIso)) dailyMap.set(r.orderDateIso, { gmv: 0, units: 0, comm: 0, orders: new Set() });
           const d = dailyMap.get(r.orderDateIso);
           d.gmv += r.gmv; d.units += r.units; d.orders.add(r.orderId);
-          if (r.statusKey !== 'INELIGIBLE') d.comm += (r.statusKey === 'PAID' ? r.finalEarned : r.estComm);
+          d.comm += getPotentialCommission(r);
         });
         const sDays = Array.from(dailyMap.keys()).sort();
         const fBox = document.getElementById('forecastBox'), fNote = document.getElementById('forecastMethodNote');
@@ -2115,7 +2173,7 @@
           <tr class="hover:bg-[var(--bg-subtle)]">
             <td class="py-3 pr-3 whitespace-nowrap"><p class="font-semibold">${formatDateTimeDisplay(r.orderDate)}</p><p class="num text-[11px] subtle-txt">${escapeHtml(r.orderId)}</p></td>
             <td class="py-3 px-2 max-w-xs"><p class="font-medium line-clamp-1">${escapeHtml(r.productName)}</p><p class="text-[11px] muted">${escapeHtml(r.shopName)} • ${escapeHtml(r.rateStr || '-')}</p></td>
-            <td class="py-3 px-2 whitespace-nowrap"><span class="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold border ${STATUS_META[r.statusKey].badge}">${escapeHtml(r.statusRaw)}</span></td>
+            <td class="py-3 px-2 whitespace-nowrap"><span class="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold border ${(STATUS_META[r.statusKey] || STATUS_META.UNKNOWN).badge}">${escapeHtml(r.statusRaw)}</span></td>
             <td class="py-3 px-2 text-right num font-bold">${formatNum(r.units)}</td>
             <td class="py-3 px-2 text-right num muted whitespace-nowrap">${formatIDR(r.gmv)}</td>
             <td class="py-3 px-2 text-right num font-bold whitespace-nowrap ${r.statusKey === 'PAID' ? 'text-emerald-700 dark:text-emerald-400' : 'subtle-txt'}">${formatIDR(r.finalEarned)}</td>
@@ -2462,6 +2520,7 @@
         document.getElementById('qualityAuditBox').innerHTML = [
           { l: 'Baris Mentah', v: formatNum(q.rawRowCount) }, { l: 'Baris Valid', v: formatNum(q.validRowCount) },
           { l: 'Duplikat Eksak', v: formatNum(q.exactDuplicates) }, { l: 'Pesanan Unik', v: formatNum(q.uniqueOrderCount) },
+          { l: 'Status Dibekukan', v: formatNum(q.frozenStatusCount || 0) }, { l: 'Status Perlu Dicek', v: formatNum(q.unknownStatusCount || 0) },
         ].map(x => `<div class="p-3 rounded-xl subtle"><p class="text-[10px] uppercase muted">${x.l}</p><p class="num text-base font-bold mt-0.5">${x.v}</p></div>`).join('');
         document.getElementById('dedupNoteBox').innerHTML = `<strong>Logika Anti-Duplikat:</strong> ${formatNum(q.validRowCount)} baris item dari ${formatNum(q.uniqueOrderCount)} ID pesanan unik. Multi-SKU dalam 1 pesanan dipertahankan; hanya duplikat eksak yang disaring (${formatNum(q.exactDuplicates)} baris).`;
         const opts = '<option value="-1">— Tidak Dipetakan —</option>' + state.rawHeaders.map((h, i) => `<option value="${i}">${escapeHtml(h || `Kolom ${i + 1}`)}</option>`).join('');
@@ -2477,10 +2536,12 @@
         const proc = data.filter(r => r.statusKey === 'PROCESSING').reduce((s, r) => s + r.estComm, 0);
         const unp = data.filter(r => r.statusKey === 'UNPAID').reduce((s, r) => s + r.estComm, 0);
         const inel = data.filter(r => r.statusKey === 'INELIGIBLE').reduce((s, r) => s + r.estComm, 0);
+        const frozen = data.filter(r => r.statusKey === 'FROZEN').reduce((s, r) => s + r.estComm, 0);
+        const unknown = data.filter(r => r.statusKey === 'UNKNOWN').reduce((s, r) => s + r.estComm, 0);
         const gmv = data.reduce((s, r) => s + r.gmv, 0), units = data.reduce((s, r) => s + r.units, 0);
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
           ['AffiliTrack Studio — by Sailent.dt'], ['File', state.fileName], ['Periode', `${state.filters.dateFrom || '-'} s/d ${state.filters.dateTo || '-'}`], [],
-          ['Metrik', 'Nilai'], ['Total GMV', Math.round(gmv)], ['Komisi Cair', Math.round(paid)], ['Komisi Proses', Math.round(proc)], ['Komisi Belum Dibayar', Math.round(unp)], ['Komisi Batal', Math.round(inel)], ['Total Unit', units]
+          ['Metrik', 'Nilai'], ['Total GMV', Math.round(gmv)], ['Komisi Cair', Math.round(paid)], ['Komisi Proses', Math.round(proc)], ['Komisi Belum Dibayar', Math.round(unp)], ['Komisi Batal / Tidak Memenuhi Syarat', Math.round(inel)], ['Komisi Dibekukan / Ditahan (tidak dihitung)', Math.round(frozen)], ['Estimasi Status Belum Dikenali (tidak dihitung)', Math.round(unknown)], ['Total Unit', units], ['Catatan', 'Status dibekukan dan belum dikenali tidak dimasukkan ke komisi valid atau pending. Periksa data sumbernya.']
         ]), 'Ringkasan');
         const pRows = [['Produk', 'Toko', 'Rate', 'Pesanan', 'Unit', 'Refund', 'GMV', 'Komisi Cair', 'Pending', 'Total Valid']];
         prods.forEach(p => pRows.push([p.name, p.shop, p.rateStr, p.orders.size, p.units, p.refunds, Math.round(p.gmv), Math.round(p.paidComm), Math.round(p.pendingComm), Math.round(p.validComm)]));
@@ -2493,7 +2554,9 @@
           const ck = `${r.contentType}||${r.contentId}`;
           if (!cMap.has(ck)) cMap.set(ck, { id: r.contentId, up: (r.uploadDateInfo || resolveContentUploadDate(r.contentId)).label, type: r.contentType, units: 0, paid: 0, pending: 0 });
           const c = cMap.get(ck);
-          c.units += r.units; if (r.statusKey === 'PAID') c.paid += r.finalEarned; else if (r.statusKey !== 'INELIGIBLE') c.pending += r.estComm;
+          c.units += r.units;
+          if (r.statusKey === 'PAID') c.paid += r.finalEarned;
+          else if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') c.pending += r.estComm;
         });
         const cRows = [['ID Konten', 'Upload Date (WIB)', 'Tipe Konten', 'Unit Terjual', 'Komisi Cair', 'Komisi Pending']];
         Array.from(cMap.values()).sort((a, b) => (b.paid + b.pending) - (a.paid + a.pending)).forEach(c => cRows.push([c.id, c.up, c.type, c.units, Math.round(c.paid), Math.round(c.pending)]));
