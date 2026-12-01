@@ -10,7 +10,7 @@ const htmlPath = path.join(__dirname, '..', '..', 'AffiliTrack Studio — Affili
 const html = fs.readFileSync(htmlPath, 'utf8');
 
 // Compile every inline script before starting any Android packaging step.
-const inlineScripts = [...html.matchAll(/<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+const inlineScripts = [...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.ok(inlineScripts.length >= 2, 'Expected the inline app scripts to be present');
 for (const [index, match] of inlineScripts.entries()) {
   new vm.Script(match[1], { filename: 'inline-script-' + (index + 1) + '.js' });
