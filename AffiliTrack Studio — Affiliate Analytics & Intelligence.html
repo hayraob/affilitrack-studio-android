@@ -1251,8 +1251,8 @@
         // Negative/reversed states take priority over positive words in mixed labels.
         if (/\b(disqualif\w*|ineligible|not eligible|invalid|cancel\w*|dibatalkan|batal|refund\w*|returned|dikembalikan|ditolak|rejected|void\w*|failed|gagal|tidak memenuhi(?: syarat)?|belum memenuhi(?: syarat)?|tidak layak)\b/.test(s)) return 'INELIGIBLE';
         if (/\b(frozen|freeze|dibekukan|beku|on hold|hold|ditahan|suspend(?:ed)?|withheld)\b/.test(s)) return 'FROZEN';
+        if (/\b(not paid|not settled|unpaid|awaiting|belum dibayar|belum lunas|belum cair|tidak dibayar|menunggu pembayaran|menunggu pencairan|payment pending|pending payment)\b/.test(s)) return 'UNPAID';
         if (/\b(paid|settled|completed|lunas|cair|dibayarkan|sudah dibayar|selesai)\b/.test(s)) return 'PAID';
-        if (/\b(unpaid|awaiting|belum dibayar|menunggu pembayaran|menunggu pencairan|not paid|payment pending)\b/.test(s)) return 'UNPAID';
         if (/\b(processing|in process|dalam proses|diproses|sedang diproses|pending|under review|review|menunggu)\b/.test(s)) return 'PROCESSING';
         return 'UNKNOWN';
       }
