@@ -1237,12 +1237,13 @@
       function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
       function normalizeStatus(raw) {
-        const s = String(raw || '').trim().toLowerCase();
+        const s = String(raw ?? '').trim().toLowerCase();
+        const compact = s.replace(/[\\s_\\-]+/g, '');
         if (!s) return 'PROCESSING';
-        if (s.includes('sudah dibayar') || s === 'settled' || s === 'completed' || s === 'paid' || s.includes('selesai')) return 'PAID';
-        if (s.includes('dalam proses') || s === 'pending' || s === 'processing' || s.includes('diproses')) return 'PROCESSING';
-        if (s.includes('awaiting') || s.includes('belum dibayar') || s.includes('menunggu') || s === 'unpaid') return 'UNPAID';
         if (s.includes('tidak memenuhi') || s.includes('ineligible') || s.includes('cancel') || s.includes('batal') || s.includes('refund')) return 'INELIGIBLE';
+        if (s.includes('sudah dibayar') || compact === 'settled' || compact === 'completed' || compact === 'paid' || s.includes('selesai')) return 'PAID';
+        if (s.includes('dalam proses') || compact === 'pending' || compact === 'processing' || s.includes('diproses')) return 'PROCESSING';
+        if (s.includes('awaiting') || compact.includes('awaitingpayment') || s.includes('belum dibayar') || s.includes('menunggu') || compact === 'unpaid') return 'UNPAID';
         return 'PROCESSING';
       }
 
@@ -2544,11 +2545,36 @@
         const reader = new FileReader();
         reader.onload = e => {
           try {
-            const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', raw: false });
-            const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-            if (matrix.length < 2) { showToast('File kosong atau hanya berisi header.', 'error'); return; }
-            activateReport(matrix[0], matrix.slice(1), file.name, null, true);
-          } catch (_) { showToast('Gagal membaca file Excel/CSV.', 'error'); }
+            const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', raw: false, cellDates: true });
+            let best = null;
+            // Search every worksheet and the first 20 rows: affiliate exports may contain
+            // a cover/summary sheet or title rows before the actual column headers.
+            for (const sheetName of wb.SheetNames) {
+              const ws = wb.Sheets[sheetName];
+              if (!ws) continue;
+              const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+              const scanLimit = Math.min(matrix.length, 20);
+              for (let headerRow = 0; headerRow < scanLimit; headerRow++) {
+                const headers = (matrix[headerRow] || []).map(v => String(v ?? '').trim());
+                const colMap = detectColumns(headers);
+                const mapped = Object.values(colMap).filter(idx => idx >= 0).length;
+                const hasStatus = colMap.status >= 0;
+                const hasCommission = colMap.estStd >= 0;
+                if (!hasStatus || !hasCommission || matrix.length <= headerRow + 1) continue;
+                const dataRows = matrix.slice(headerRow + 1).filter(row => row && row.some(cell => String(cell ?? '').trim() !== '')).length;
+                const score = mapped * 1000 + Math.min(dataRows, 999);
+                if (!best || score > best.score) best = { score, sheetName, headers, matrix: matrix.slice(headerRow + 1), colMap, dataRows };
+              }
+            }
+            if (!best || !best.dataRows) {
+              showToast('Header laporan tidak ditemukan. Pastikan file berisi kolom Status Pembayaran dan Perkiraan komisi standar.', 'error');
+              return;
+            }
+            activateReport(best.headers, best.matrix, file.name + ' • ' + best.sheetName, best.colMap, true);
+          } catch (err) {
+            console.error('Import error:', err);
+            showToast('Gagal membaca file Excel/CSV. Periksa format file.', 'error');
+          }
         };
         reader.readAsArrayBuffer(file);
       }
