@@ -27,137 +27,443 @@
   </script>
   <style>
     :root {
-      --bg-canvas: #F7F7F5;
-      --bg-surface: #FFFFFF;
-      --bg-subtle: #F2F2EE;
-      --text-ink: #111214;
-      --text-muted: #666A73;
-      --text-subtle: #9498A1;
-      --border-hairline: #E6E6E1;
-      --border-strong: #D2D2CB;
+      --bg-canvas: #F2F5F9;
+      --bg-surface: rgba(255, 255, 255, 0.78);
+      --bg-surface-solid: #FFFFFF;
+      --bg-subtle: rgba(241, 245, 249, 0.72);
+      --bg-elevated: rgba(255, 255, 255, 0.90);
+      --text-ink: #0F172A;
+      --text-muted: #526071;
+      --text-subtle: #7B8798;
+      --border-hairline: rgba(15, 23, 42, 0.085);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.85);
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -16px rgba(15, 23, 42, 0.12);
+      --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.06), 0 18px 36px -16px rgba(15, 23, 42, 0.18);
+      --shadow-dock: 0 10px 32px -10px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.08);
+      --accent-emerald: #059669;
+      --accent-sky: #0284C7;
+      --accent-amber: #D97706;
+      --accent-rose: #E11D48;
+      --focus-ring: rgba(5, 150, 105, 0.32);
     }
     html.dark {
-      --bg-canvas: #0E0F11;
-      --bg-surface: #16181C;
-      --bg-subtle: #1E2026;
-      --text-ink: #F4F4F2;
-      --text-muted: #9CA1AC;
-      --text-subtle: #6E737E;
-      --border-hairline: #262930;
-      --border-strong: #343842;
+      --bg-canvas: #090C12;
+      --bg-surface: rgba(20, 25, 36, 0.72);
+      --bg-surface-solid: #151A24;
+      --bg-subtle: rgba(30, 38, 54, 0.62);
+      --bg-elevated: rgba(24, 30, 44, 0.88);
+      --text-ink: #F4F7FB;
+      --text-muted: #A1AEBE;
+      --text-subtle: #717E91;
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 34px -18px rgba(0, 0, 0, 0.65);
+      --shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.45), 0 22px 44px -18px rgba(0, 0, 0, 0.78);
+      --shadow-dock: 0 14px 36px -8px rgba(0, 0, 0, 0.72), 0 2px 10px rgba(0, 0, 0, 0.45);
+      --accent-emerald: #10B981;
+      --accent-sky: #38BDF8;
+      --accent-amber: #F59E0B;
+      --accent-rose: #FB7185;
+      --focus-ring: rgba(16, 185, 129, 0.38);
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+    html {
+      scroll-behavior: smooth;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: clip;
+    }
     body {
+      position: relative;
       background-color: var(--bg-canvas);
       color: var(--text-ink);
       font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
-      overflow-x: hidden;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background-color 0.24s ease, color 0.24s ease;
     }
+    /* Delicate Ambient Liquid Glow Layer */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(62% 48% at 10% -6%, rgba(16, 185, 129, 0.11) 0%, rgba(16, 185, 129, 0) 68%),
+        radial-gradient(54% 44% at 92% 4%, rgba(14, 165, 233, 0.09) 0%, rgba(14, 165, 233, 0) 66%),
+        radial-gradient(48% 42% at 50% 106%, rgba(99, 102, 241, 0.05) 0%, rgba(99, 102, 241, 0) 70%);
+      transition: opacity 0.3s ease;
+    }
+    html.dark body::before {
+      background:
+        radial-gradient(60% 46% at 12% -8%, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0) 66%),
+        radial-gradient(52% 44% at 90% 2%, rgba(56, 189, 248, 0.11) 0%, rgba(56, 189, 248, 0) 65%),
+        radial-gradient(50% 40% at 50% 105%, rgba(16, 185, 129, 0.06) 0%, rgba(16, 185, 129, 0) 72%);
+    }
+
     .brand-sig {
       font-family: 'Syne', 'Plus Jakarta Sans', sans-serif;
       letter-spacing: -0.02em;
     }
     .sig-badge {
-      background: linear-gradient(135deg, #111214 0%, #1e293b 100%);
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
       color: #FFFFFF;
-      border: 1px solid rgba(5, 150, 105, 0.5);
-      box-shadow: 0 2px 10px -2px rgba(5, 150, 105, 0.28);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      box-shadow: 0 2px 10px -2px rgba(5, 150, 105, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
     html.dark .sig-badge {
-      background: linear-gradient(135deg, #059669 0%, #047857 100%);
-      border-color: rgba(52, 211, 153, 0.5);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.38) 100%);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #ECFDF5;
+    }
+
+    /* Tabular Numerals & Numeric Hierarchy */
+    .num,
+    [id^="kpi"],
+    table td,
+    table th {
+      font-variant-numeric: tabular-nums lining-nums;
     }
     .num {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
     }
+
+    /* Liquid Glass Surfaces */
     .card {
       background-color: var(--bg-surface);
       border: 1px solid var(--border-hairline);
-      transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
+      box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight);
+      transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  background-color 0.2s ease;
     }
     .card-lift:hover {
       border-color: var(--border-strong);
-      box-shadow: 0 8px 24px -12px rgba(17, 18, 20, 0.14);
+      box-shadow: var(--shadow-card-hover), inset 0 1px 0 var(--glass-highlight);
+      transform: translateY(-2px);
+    }
+    .card-lift:active {
+      transform: translateY(0) scale(0.992);
     }
     .subtle {
       background-color: var(--bg-subtle);
       border: 1px solid var(--border-hairline);
+      transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
     }
+    .glass-header {
+      background-color: rgba(242, 245, 249, 0.78);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      box-shadow: 0 1px 0 var(--border-hairline), 0 8px 24px -18px rgba(15, 23, 42, 0.16);
+    }
+    html.dark .glass-header {
+      background-color: rgba(9, 12, 18, 0.76);
+      box-shadow: 0 1px 0 var(--border-hairline), 0 12px 28px -16px rgba(0, 0, 0, 0.7);
+    }
+    .hero-glass {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(140deg, #0D131F 0%, #111B2B 54%, #0B2120 100%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 18px 40px -20px rgba(9, 12, 18, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .hero-glass::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(58% 60% at 96% 4%, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0) 68%),
+        radial-gradient(46% 54% at 6% 96%, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 70%);
+    }
+    .hero-glass > * { position: relative; z-index: 1; }
+    html.dark .hero-glass {
+      background: linear-gradient(140deg, rgba(17, 24, 39, 0.94) 0%, rgba(15, 27, 42, 0.92) 55%, rgba(10, 36, 33, 0.92) 100%);
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 22px 48px -20px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    /* Semantic KPI Cards */
+    .kpi-card { position: relative; overflow: hidden; }
+    .kpi-card::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 2px;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+    .kpi-paid::after { background: linear-gradient(90deg, #10B981 0%, rgba(16, 185, 129, 0.12) 100%); }
+    .kpi-processing::after { background: linear-gradient(90deg, #0EA5E9 0%, rgba(14, 165, 233, 0.12) 100%); }
+    .kpi-unpaid::after { background: linear-gradient(90deg, #F59E0B 0%, rgba(245, 158, 11, 0.12) 100%); }
+    .kpi-ineligible::after { background: linear-gradient(90deg, #F43F5E 0%, rgba(244, 63, 94, 0.12) 100%); }
+
+    /* Interactive Modals */
+    .modal-scrim {
+      background-color: rgba(9, 12, 18, 0.52);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .glass-modal {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: 0 28px 64px -20px rgba(9, 12, 18, 0.45), inset 0 1px 0 var(--glass-highlight);
+    }
+    html.dark .glass-modal {
+      box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    /* Interactive Empty Dropzone */
+    .dropzone-interactive {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(236, 253, 245, 0.35) 100%);
+      border: 1.5px dashed rgba(5, 150, 105, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 0.2s ease,
+                  box-shadow 0.24s ease,
+                  background 0.24s ease;
+    }
+    html.dark .dropzone-interactive {
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.48) 0%, rgba(6, 78, 59, 0.16) 100%);
+      border-color: rgba(52, 211, 153, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .dropzone-interactive:hover,
+    .dropzone-interactive:focus-visible {
+      border-color: var(--accent-emerald);
+      transform: translateY(-2px);
+      box-shadow: 0 14px 32px -16px rgba(5, 150, 105, 0.32), 0 0 0 4px var(--focus-ring), inset 0 1px 0 var(--glass-highlight);
+      outline: none;
+    }
+    .dropzone-interactive:active {
+      transform: translateY(0) scale(0.99);
+    }
+
+    /* Interactive Buttons & Controls */
+    .btn-primary {
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+      color: #FFFFFF;
+      box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, opacity 0.18s ease;
+    }
+    .btn-primary:hover {
+      box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+    .btn-primary:active { transform: scale(0.96); }
+    html.dark .btn-primary {
+      background: linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 100%);
+      color: #0F172A;
+      box-shadow: 0 4px 16px -4px rgba(255, 255, 255, 0.24), inset 0 1px 0 #FFFFFF;
+    }
+    .btn-glass {
+      transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-glass:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .btn-glass:active { transform: scale(0.96); }
+
+    input:focus-visible,
+    select:focus-visible,
+    button:focus-visible,
+    a:focus-visible,
+    summary:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    /* Segmented Filter Controls (survives JS className resets) */
+    .preset-btn,
+    .gran-btn,
+    .time-btn,
+    .radar-filter-btn {
+      transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .preset-btn:active,
+    .gran-btn:active,
+    .time-btn:active,
+    .radar-filter-btn:active {
+      transform: scale(0.96);
+    }
+    .preset-btn.font-semibold,
+    .gran-btn.font-semibold,
+    .time-btn.font-semibold {
+      background-color: var(--bg-surface-solid);
+      color: var(--text-ink);
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+    html.dark .preset-btn.font-semibold,
+    html.dark .gran-btn.font-semibold,
+    html.dark .time-btn.font-semibold {
+      background-color: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    /* Table Polish & Status Badge Sharpness */
+    tbody tr {
+      transition: background-color 0.15s ease;
+    }
+    #orderTableBody td span.border {
+      letter-spacing: 0.01em;
+      backdrop-filter: blur(6px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    html.dark #orderTableBody td span.border {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    #toastContainer > div {
+      background-color: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: 0 14px 32px -10px rgba(9, 12, 18, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.10) inset;
+    }
+    html.dark #toastContainer > div {
+      background-color: rgba(24, 34, 52, 0.94);
+      box-shadow: 0 18px 36px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
     .muted { color: var(--text-muted); }
     .subtle-txt { color: var(--text-subtle); }
 
     /* Animations */
-    @keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes pulseRing { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.7); opacity: 0.3; } }
+    @keyframes riseIn { from { opacity: 0; transform: translateY(10px) scale(0.992); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes pulseRing { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.75); opacity: 0.25; } }
     @keyframes spinSlow { to { transform: rotate(360deg); } }
     @keyframes shimmerBar { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 
-    .anim-in { animation: riseIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .anim-in { animation: riseIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
     .live-dot::before {
       content: ''; position: absolute; inset: 0; border-radius: 9999px; background: currentColor;
       animation: pulseRing 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
     .spin-ring { animation: spinSlow 1.1s linear infinite; }
     .shimmer-bar {
-      background: linear-gradient(90deg, #111214 0%, #059669 50%, #111214 100%);
+      background: linear-gradient(90deg, #0F172A 0%, #10B981 50%, #0F172A 100%);
       background-size: 200% 100%;
       animation: shimmerBar 1.3s linear infinite;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .anim-in, .live-dot::before, .spin-ring, .shimmer-bar { animation: none !important; transition: none !important; }
-    }
 
     /* Desktop Sub-nav Tabs */
+    .tab-track {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      padding: 3px;
+      border-radius: 9999px;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
     .desk-tab {
       position: relative;
       color: var(--text-muted);
-      transition: color 0.18s ease, background-color 0.18s ease;
+      transition: color 0.18s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.14s ease;
     }
-    .desk-tab:hover { color: var(--text-ink); background-color: var(--bg-subtle); }
+    .desk-tab:hover { color: var(--text-ink); background-color: rgba(15, 23, 42, 0.05); }
+    html.dark .desk-tab:hover { background-color: rgba(255, 255, 255, 0.06); }
+    .desk-tab:active { transform: scale(0.97); }
     .desk-tab[aria-selected="true"] {
-      background-color: #111214;
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
       color: #FFFFFF;
+      box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
     html.dark .desk-tab[aria-selected="true"] {
-      background-color: #F4F4F2;
-      color: #111214;
+      background: linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 100%);
+      color: #0F172A;
+      box-shadow: 0 4px 14px -4px rgba(255, 255, 255, 0.24), inset 0 1px 0 #FFFFFF;
     }
 
-    /* Mobile Bottom Tabs */
-    .mob-tab { color: var(--text-subtle); transition: color 0.18s ease; }
-    .mob-tab[aria-selected="true"] { color: var(--text-ink); }
+    /* Mobile Floating Liquid Glass Dock */
+    .mobile-dock {
+      padding: 0 0.75rem max(0.6rem, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+    .mobile-dock-inner {
+      pointer-events: auto;
+      background-color: rgba(255, 255, 255, 0.84);
+      border: 1px solid rgba(15, 23, 42, 0.10);
+      backdrop-filter: blur(24px) saturate(185%);
+      -webkit-backdrop-filter: blur(24px) saturate(185%);
+      box-shadow: var(--shadow-dock), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      border-radius: 1.35rem;
+    }
+    html.dark .mobile-dock-inner {
+      background-color: rgba(17, 22, 33, 0.84);
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: var(--shadow-dock), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    }
+    .mob-tab {
+      color: var(--text-subtle);
+      border-radius: 0.95rem;
+      margin: 4px 2px;
+      transition: color 0.18s ease, background-color 0.2s ease, transform 0.14s ease;
+    }
+    .mob-tab:active { transform: scale(0.93); }
+    .mob-tab[aria-selected="true"] {
+      color: var(--accent-emerald);
+      background-color: rgba(5, 150, 105, 0.10);
+    }
+    html.dark .mob-tab[aria-selected="true"] {
+      color: #34D399;
+      background-color: rgba(16, 185, 129, 0.14);
+    }
+    .mob-tab[aria-selected="true"] svg { transform: translateY(-1px) scale(1.06); }
+    .mob-tab svg { transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
     .mob-tab[aria-selected="true"] .mob-bar { opacity: 1; transform: scaleX(1); }
-    .mob-bar { opacity: 0; transform: scaleX(0.3); transition: all 0.2s ease; }
+    .mob-bar {
+      opacity: 0;
+      transform: scaleX(0.25);
+      background-color: var(--accent-emerald);
+      transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
 
-    .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+    .scroll-thin { overscroll-behavior: contain; }
     .scroll-thin::-webkit-scrollbar { height: 5px; width: 5px; }
     .scroll-thin::-webkit-scrollbar-track { background: transparent; }
-    .scroll-thin::-webkit-scrollbar-thumb { background: #C8C8C1; border-radius: 9999px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.38); border-radius: 9999px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .anim-in, .live-dot::before, .spin-ring, .shimmer-bar { animation: none !important; transition: none !important; }
+      .card-lift:hover, .dropzone-interactive:hover, .btn-primary:hover, .btn-glass:hover { transform: none !important; }
+    }
 
     @media print {
-      header, nav, #desktopFilterBar, #mobileFilterBar, #toastContainer, #globalDropOverlay, #processingOverlay, .no-print { display: none !important; }
+      body::before, header, nav, #desktopFilterBar, #mobileFilterBar, #toastContainer, #globalDropOverlay, #processingOverlay, .no-print { display: none !important; }
       body { background: #FFFFFF !important; color: #111214 !important; padding: 0 !important; }
       .tab-panel { display: block !important; page-break-inside: avoid; margin-bottom: 24px; }
-      .card { box-shadow: none !important; border: 1px solid #DDD !important; }
+      .card, .hero-glass { box-shadow: none !important; border: 1px solid #DDD !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
     }
   </style>
 </head>
-<body class="min-h-screen pb-24 md:pb-12">
+<body class="min-h-screen pb-28 md:pb-12">
 
   <!-- Toast Stack -->
-  <div id="toastContainer" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 max-w-xs sm:max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+  <div id="toastContainer" class="fixed bottom-24 md:bottom-5 right-4 left-4 sm:left-auto z-[80] flex flex-col gap-2 sm:max-w-sm pointer-events-none"></div>
 
   <!-- Hidden File Input -->
   <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
 
   <!-- Global Drag & Drop Overlay -->
-  <div id="globalDropOverlay" class="fixed inset-0 z-[75] hidden items-center justify-center bg-[#111214]/60 backdrop-blur-md p-6">
-    <div class="card rounded-3xl border-2 border-dashed border-emerald-500 p-8 sm:p-10 max-w-md w-full text-center anim-in">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-4">
+  <div id="globalDropOverlay" class="fixed inset-0 z-[75] hidden items-center justify-center modal-scrim p-6">
+    <div class="glass-modal rounded-3xl border-2 border-dashed border-emerald-500 p-8 sm:p-10 max-w-md w-full text-center anim-in">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4">
         <i data-lucide="file-up" class="w-7 h-7"></i>
       </div>
       <h3 class="text-lg font-bold">Lepaskan Laporan Affiliate di Sini</h3>
@@ -166,8 +472,8 @@
   </div>
 
   <!-- Multi-Step Processing Overlay -->
-  <div id="processingOverlay" class="fixed inset-0 z-[78] hidden items-center justify-center bg-[#111214]/60 backdrop-blur-sm p-4">
-    <div class="card rounded-3xl max-w-md w-full p-6 anim-in">
+  <div id="processingOverlay" class="fixed inset-0 z-[78] hidden items-center justify-center modal-scrim p-4">
+    <div class="glass-modal rounded-3xl max-w-md w-full p-6 anim-in">
       <div class="flex items-center gap-3.5 mb-5">
         <div class="relative w-11 h-11 rounded-2xl bg-[#111214] dark:bg-white text-white dark:text-[#111214] flex items-center justify-center shrink-0">
           <i data-lucide="cpu" class="w-5 h-5"></i>
@@ -193,12 +499,12 @@
   <!-- ========================================================= -->
   <!-- CLEAN 2-TIER STICKY HEADER (ZERO OVERLAP AT EVERY WIDTH)  -->
   <!-- ========================================================= -->
-  <header class="sticky top-0 z-40 border-b border-[var(--border-hairline)] backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-canvas) 92%, transparent);">
+  <header class="sticky top-0 z-40 glass-header border-b border-[var(--border-hairline)]">
     <!-- Row 1: Brand + Primary Actions (Mobile only shows Theme + Upload so nothing EVER overlaps!) -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 md:h-16 flex items-center justify-between gap-2.5">
+    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-2 md:h-16 flex items-center justify-between gap-2.5">
       <!-- Brand + Prominent by Sailent.dt -->
       <div class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
-        <div class="w-9 h-9 rounded-xl bg-[#111214] dark:bg-white text-white dark:text-[#111214] flex items-center justify-center shrink-0">
+        <div class="w-9 h-9 rounded-xl btn-primary flex items-center justify-center shrink-0">
           <i data-lucide="activity" class="w-4 h-4"></i>
         </div>
         <div class="min-w-0 flex-1">
@@ -216,30 +522,30 @@
       <!-- Desktop Action Controls (Secondary actions hidden on mobile — moved to clean Mobile Action Strip below!) -->
       <div class="flex items-center gap-2 shrink-0">
         <button id="btnThemeToggle" type="button" aria-label="Ubah tema" title="Mode Terang / Gelap"
-          class="w-9 h-9 rounded-xl card flex items-center justify-center hover:opacity-80 active:scale-95 transition">
+          class="w-9 h-9 rounded-xl card btn-glass flex items-center justify-center">
           <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
         </button>
 
         <button id="btnOpenMapping" type="button" title="Pemetaan Kolom & Kualitas Data"
-          class="hidden items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold card hover:opacity-85 active:scale-95 transition">
+          class="hidden items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold card btn-glass">
           <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
           <span>Kolom</span>
         </button>
 
         <button id="btnOpenExport" type="button" title="Export Excel, CSV, atau PDF"
-          class="hidden items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold card hover:opacity-85 active:scale-95 transition">
+          class="hidden items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold card btn-glass">
           <i data-lucide="download" class="w-3.5 h-3.5"></i>
           <span>Export</span>
         </button>
 
         <button id="btnResetData" type="button" title="Hapus data analisis aktif"
-          class="hidden items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 active:scale-95 transition">
+          class="hidden items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold border border-rose-300/80 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/45 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/55 btn-glass">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           <span>Reset Data Analisis</span>
         </button>
 
         <button id="btnUploadTrigger" type="button"
-          class="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-xl text-xs font-bold bg-[#111214] dark:bg-white text-white dark:text-[#111214] hover:opacity-90 active:scale-95 transition">
+          class="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-xl text-xs font-bold btn-primary">
           <i data-lucide="upload" class="w-3.5 h-3.5"></i>
           <span>Upload</span>
         </button>
@@ -247,17 +553,17 @@
     </div>
 
     <!-- Mobile Active-Report Action Strip (Shown ONLY on <md when a report is loaded — 3 tidy equal buttons, ZERO overlap!) -->
-    <div id="mobileActionStrip" class="hidden border-t border-[var(--border-hairline)] px-4 py-2">
+    <div id="mobileActionStrip" class="hidden border-t border-[var(--border-hairline)] px-3.5 py-2">
       <div class="grid grid-cols-3 gap-2">
-        <button id="btnMobMapping" type="button" class="h-9 rounded-xl card flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-95 transition">
+        <button id="btnMobMapping" type="button" class="h-9 rounded-xl card btn-glass flex items-center justify-center gap-1.5 text-xs font-semibold">
           <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
           <span>Kolom</span>
         </button>
-        <button id="btnMobExport" type="button" class="h-9 rounded-xl card flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-95 transition">
+        <button id="btnMobExport" type="button" class="h-9 rounded-xl card btn-glass flex items-center justify-center gap-1.5 text-xs font-semibold">
           <i data-lucide="download" class="w-3.5 h-3.5"></i>
           <span>Export</span>
         </button>
-        <button id="btnMobReset" type="button" class="h-9 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-95 transition">
+        <button id="btnMobReset" type="button" class="h-9 rounded-xl border border-rose-300/80 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/45 text-rose-700 dark:text-rose-300 flex items-center justify-center gap-1.5 text-xs font-semibold btn-glass">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           <span>Reset</span>
         </button>
@@ -266,30 +572,30 @@
 
     <!-- Row 2: Dedicated Desktop/Tablet Tab Bar (Completely separated — never collides!) -->
     <div class="hidden md:block border-t border-[var(--border-hairline)]">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-4">
-        <nav aria-label="Navigasi Utama" class="flex items-center gap-1.5">
-          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold" data-tab="overview" aria-selected="true">Ringkasan</button>
-          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold" data-tab="products" aria-selected="false">Produk &amp; Toko</button>
-          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold" data-tab="insights" aria-selected="false">Business Insights</button>
-          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold" data-tab="orders" aria-selected="false">Data Pesanan</button>
-          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5" data-tab="radar" aria-selected="false">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-13 py-1.5 flex items-center justify-between gap-4">
+        <nav aria-label="Navigasi Utama" class="tab-track flex items-center gap-1">
+          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap" data-tab="overview" aria-selected="true">Ringkasan</button>
+          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap" data-tab="products" aria-selected="false">Produk &amp; Toko</button>
+          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap" data-tab="insights" aria-selected="false">Business Insights</button>
+          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap" data-tab="orders" aria-selected="false">Data Pesanan</button>
+          <button type="button" class="desk-tab px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5" data-tab="radar" aria-selected="false">
             <span class="relative w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span>
             <span>Radar Promo</span>
           </button>
         </nav>
-        <span id="headerStatusBadge" class="num text-[11px] font-semibold muted">Mode Kosong • Siap Upload</span>
+        <span id="headerStatusBadge" class="num text-[11px] font-semibold muted whitespace-nowrap">Mode Kosong • Siap Upload</span>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-5 sm:space-y-6">
 
     <!-- ========================================================= -->
     <!-- EMPTY STATE (CLEAN INITIAL LAUNCH — NO SAMPLE DATA)       -->
     <!-- ========================================================= -->
-    <section id="emptyStateView" class="anim-in py-2 sm:py-6">
-      <div class="card rounded-3xl p-6 sm:p-10 max-w-3xl mx-auto text-center">
-        <div class="w-14 h-14 mx-auto rounded-2xl bg-[#111214] dark:bg-white text-white dark:text-[#111214] flex items-center justify-center mb-5">
+    <section id="emptyStateView" class="anim-in py-1 sm:py-6">
+      <div class="card rounded-3xl p-5 sm:p-10 max-w-3xl mx-auto text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl btn-primary flex items-center justify-center mb-5">
           <i data-lucide="file-spreadsheet" class="w-7 h-7"></i>
         </div>
         <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Belum ada data analisis.</h2>
@@ -299,10 +605,13 @@
 
         <!-- Dropzone -->
         <div id="emptyDropZone" role="button" tabindex="0" aria-label="Pilih atau tarik file laporan affiliate"
-          class="mt-6 border-2 border-dashed border-[var(--border-strong)] hover:border-emerald-600 rounded-2xl p-6 sm:p-8 cursor-pointer transition subtle">
-          <div class="flex flex-col items-center gap-2.5">
-            <span class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#111214] dark:bg-white text-white dark:text-[#111214]">
-              <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          class="dropzone-interactive mt-6 rounded-2xl p-6 sm:p-9 cursor-pointer">
+          <div class="flex flex-col items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
+              <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+            </div>
+            <span class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold btn-primary">
+              <i data-lucide="file-plus-2" class="w-4 h-4"></i>
               <span>Pilih File Laporan Affiliate</span>
             </span>
             <p class="text-xs muted">Atau tarik &amp; lepas file Excel / CSV langsung ke layar ini</p>
@@ -311,11 +620,11 @@
 
         <!-- Opt-in Remember & Radar Shortcut -->
         <div class="mt-5 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-xs muted">
-          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none min-h-[36px]">
             <input id="chkRememberLast" type="checkbox" class="rounded accent-emerald-600 w-4 h-4" />
             <span>Ingat laporan terakhir di browser ini (opsional)</span>
           </label>
-          <button id="btnEmptyGoRadar" type="button" class="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
+          <button id="btnEmptyGoRadar" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 transition">
             <span class="relative w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span>
             <span>Buka Radar Promo Indonesia</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
@@ -324,15 +633,15 @@
 
         <!-- 3 Clean Feature Cards (Zero Fake Numbers) -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-7 pt-6 border-t border-[var(--border-hairline)] text-left">
-          <div class="p-4 rounded-2xl subtle">
+          <div class="p-4 rounded-2xl subtle card-lift">
             <p class="text-xs font-bold">Deteksi Kolom &amp; Multi-SKU</p>
             <p class="text-[11px] muted mt-1 leading-relaxed">Pemetaan kolom otomatis/manual &amp; anti-duplikat komposit yang menjaga baris multi-SKU tetap utuh.</p>
           </div>
-          <div class="p-4 rounded-2xl subtle">
+          <div class="p-4 rounded-2xl subtle card-lift">
             <p class="text-xs font-bold">Business Insights Lokal</p>
             <p class="text-[11px] muted mt-1 leading-relaxed">Evaluasi tren, peluang promosi konten, rencana aksi &amp; estimasi 7 hari tanpa perlu API key.</p>
           </div>
-          <div class="p-4 rounded-2xl subtle">
+          <div class="p-4 rounded-2xl subtle card-lift">
             <p class="text-xs font-bold">Export Excel, CSV &amp; PDF</p>
             <p class="text-[11px] muted mt-1 leading-relaxed">Unduh workbook multi-sheet, ringkasan CSV, atau cetak PDF yang sinkron dengan filter aktif.</p>
           </div>
@@ -420,14 +729,14 @@
         <!-- Hero Financial Bento (Balanced 12-col grid, zero overflow) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <!-- Primary Obsidian Hero Card -->
-          <div class="lg:col-span-5 bg-[#111214] dark:bg-[#1A1D24] text-white rounded-3xl p-5 sm:p-6 flex flex-col justify-between border border-white/10">
+          <div class="lg:col-span-5 hero-glass text-white rounded-3xl p-5 sm:p-6 flex flex-col justify-between">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <p class="text-[11px] font-semibold uppercase tracking-widest text-white/60">Total Penghasilan Akhir (Cair)</p>
                 <p id="kpiFinalEarnings" class="num text-2xl sm:text-3xl xl:text-4xl font-bold tracking-tight mt-2 break-words">Rp 0</p>
-                <p id="kpiValidPotentialSub" class="text-xs text-white/65 mt-1.5">Est. Komisi Valid: Rp 0</p>
+                <p id="kpiValidPotentialSub" class="text-xs text-white/70 mt-1.5">Est. Komisi Valid: Rp 0</p>
               </div>
-              <span id="kpiPaidRatePill" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 shrink-0">0% Cair</span>
+              <span id="kpiPaidRatePill" class="num px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 shrink-0">0% Cair</span>
             </div>
 
             <div class="mt-6">
@@ -442,15 +751,15 @@
               </div>
               <div class="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-white/10 text-xs">
                 <div class="min-w-0">
-                  <p class="text-[10px] uppercase tracking-wider text-white/50">Total GMV</p>
+                  <p class="text-[10px] uppercase tracking-wider text-white/55">Total GMV</p>
                   <p id="kpiTotalGmv" class="num font-bold text-white mt-0.5 truncate">Rp 0</p>
                 </div>
                 <div class="min-w-0">
-                  <p class="text-[10px] uppercase tracking-wider text-white/50">Unit Netto</p>
+                  <p class="text-[10px] uppercase tracking-wider text-white/55">Unit Netto</p>
                   <p id="kpiNetUnits" class="num font-bold text-white mt-0.5 truncate">0</p>
                 </div>
                 <div class="min-w-0">
-                  <p class="text-[10px] uppercase tracking-wider text-white/50">AOV</p>
+                  <p class="text-[10px] uppercase tracking-wider text-white/55">AOV</p>
                   <p id="kpiAov" class="num font-bold text-white mt-0.5 truncate">Rp 0</p>
                 </div>
               </div>
@@ -458,47 +767,55 @@
           </div>
 
           <!-- 2x2 Status Grid -->
-          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="card card-lift rounded-2xl p-5 flex flex-col justify-between min-w-0">
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+            <div class="card card-lift kpi-card kpi-paid rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold muted">Sudah Dibayar</span>
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>PAID
+                </span>
               </div>
               <div class="mt-3 min-w-0">
-                <p id="kpiPaidComm" class="num text-xl sm:text-2xl font-bold break-words">Rp 0</p>
+                <p id="kpiPaidComm" class="num text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 break-words">Rp 0</p>
                 <p id="kpiPaidSub" class="text-[11px] muted mt-1">-</p>
               </div>
             </div>
 
-            <div class="card card-lift rounded-2xl p-5 flex flex-col justify-between min-w-0">
+            <div class="card card-lift kpi-card kpi-processing rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold muted">Sedang Diproses</span>
-                <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25 shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>PROCESSING
+                </span>
               </div>
               <div class="mt-3 min-w-0">
-                <p id="kpiProcessingComm" class="num text-xl sm:text-2xl font-bold break-words">Rp 0</p>
+                <p id="kpiProcessingComm" class="num text-xl sm:text-2xl font-extrabold text-sky-700 dark:text-sky-300 break-words">Rp 0</p>
                 <p id="kpiProcessingSub" class="text-[11px] muted mt-1">-</p>
               </div>
             </div>
 
-            <div class="card card-lift rounded-2xl p-5 flex flex-col justify-between min-w-0">
+            <div class="card card-lift kpi-card kpi-unpaid rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold muted">Belum Dibayar</span>
-                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>UNPAID
+                </span>
               </div>
               <div class="mt-3 min-w-0">
-                <p id="kpiUnpaidComm" class="num text-xl sm:text-2xl font-bold break-words">Rp 0</p>
+                <p id="kpiUnpaidComm" class="num text-xl sm:text-2xl font-extrabold text-amber-700 dark:text-amber-300 break-words">Rp 0</p>
                 <p id="kpiUnpaidSub" class="text-[11px] muted mt-1">-</p>
               </div>
             </div>
 
-            <div class="card card-lift rounded-2xl p-5 flex flex-col justify-between min-w-0">
+            <div class="card card-lift kpi-card kpi-ineligible rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold muted">Tidak Memenuhi Syarat</span>
-                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25 shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>INELIGIBLE
+                </span>
               </div>
               <div class="mt-3 min-w-0">
-                <p id="kpiIneligibleComm" class="num text-xl sm:text-2xl font-bold text-rose-700 dark:text-rose-400 break-words">Rp 0</p>
+                <p id="kpiIneligibleComm" class="num text-xl sm:text-2xl font-extrabold text-rose-700 dark:text-rose-400 break-words">Rp 0</p>
                 <p id="kpiIneligibleSub" class="text-[11px] muted mt-1">-</p>
               </div>
             </div>
@@ -735,7 +1052,7 @@
 
       <!-- TAB 3: BUSINESS INSIGHTS (LOCAL RULE-BASED ENGINE) -->
       <section id="tab-insights" class="tab-panel hidden anim-in space-y-6">
-        <div class="bg-[#111214] dark:bg-[#1A1D24] text-white rounded-3xl p-5 sm:p-6 border border-white/10">
+        <div class="hero-glass text-white rounded-3xl p-5 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[11px] font-semibold">
               <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
@@ -839,7 +1156,7 @@
     <!-- TAB 5: RADAR PROMO V1.1 — PREPARATION & WINDOW TRACKER    -->
     <!-- ========================================================= -->
     <section id="tab-radar" class="tab-panel hidden anim-in space-y-6">
-      <div class="bg-[#111214] dark:bg-[#1A1D24] text-white rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-white/10">
+      <div class="hero-glass text-white rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[11px] font-semibold">
             <span class="relative w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
@@ -963,40 +1280,40 @@
   </main>
 
   <!-- Android / Mobile Fixed Bottom Navigation -->
-  <nav aria-label="Navigasi Mobile" class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-hairline)] backdrop-blur-md safe-bottom" style="background-color: color-mix(in srgb, var(--bg-surface) 96%, transparent);">
-    <div class="grid grid-cols-5 h-14">
+  <nav aria-label="Navigasi Mobile" class="md:hidden fixed bottom-0 inset-x-0 z-40 mobile-dock">
+    <div class="mobile-dock-inner max-w-md mx-auto grid grid-cols-5 h-[62px] px-1">
       <button type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 relative" data-tab="overview" aria-selected="true">
-        <span class="mob-bar absolute top-0 w-7 h-0.5 rounded-full bg-[var(--text-ink)]"></span>
+        <span class="mob-bar absolute top-0.5 w-6 h-[3px] rounded-full"></span>
         <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-        <span class="text-[10px] font-semibold">Ringkasan</span>
+        <span class="text-[10px] font-semibold leading-none mt-0.5">Ringkasan</span>
       </button>
       <button type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 relative" data-tab="products" aria-selected="false">
-        <span class="mob-bar absolute top-0 w-7 h-0.5 rounded-full bg-[var(--text-ink)]"></span>
+        <span class="mob-bar absolute top-0.5 w-6 h-[3px] rounded-full"></span>
         <i data-lucide="package" class="w-4 h-4"></i>
-        <span class="text-[10px] font-semibold">Produk</span>
+        <span class="text-[10px] font-semibold leading-none mt-0.5">Produk</span>
       </button>
       <button type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 relative" data-tab="insights" aria-selected="false">
-        <span class="mob-bar absolute top-0 w-7 h-0.5 rounded-full bg-[var(--text-ink)]"></span>
+        <span class="mob-bar absolute top-0.5 w-6 h-[3px] rounded-full"></span>
         <i data-lucide="sparkles" class="w-4 h-4"></i>
-        <span class="text-[10px] font-semibold">Insights</span>
+        <span class="text-[10px] font-semibold leading-none mt-0.5">Insights</span>
       </button>
       <button type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 relative" data-tab="orders" aria-selected="false">
-        <span class="mob-bar absolute top-0 w-7 h-0.5 rounded-full bg-[var(--text-ink)]"></span>
+        <span class="mob-bar absolute top-0.5 w-6 h-[3px] rounded-full"></span>
         <i data-lucide="receipt" class="w-4 h-4"></i>
-        <span class="text-[10px] font-semibold">Pesanan</span>
+        <span class="text-[10px] font-semibold leading-none mt-0.5">Pesanan</span>
       </button>
       <button type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 relative" data-tab="radar" aria-selected="false">
-        <span class="mob-bar absolute top-0 w-7 h-0.5 rounded-full bg-[var(--text-ink)]"></span>
+        <span class="mob-bar absolute top-0.5 w-6 h-[3px] rounded-full"></span>
         <i data-lucide="radar" class="w-4 h-4"></i>
-        <span class="text-[10px] font-semibold">Promo</span>
+        <span class="text-[10px] font-semibold leading-none mt-0.5">Promo</span>
       </button>
     </div>
   </nav>
 
   <!-- MODAL: Reset Data Analisis Confirmation -->
-  <div id="resetModal" class="fixed inset-0 z-[70] hidden items-end sm:items-center justify-center bg-[#111214]/55 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
-    <div class="card rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 anim-in">
-      <div class="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center mb-4">
+  <div id="resetModal" class="fixed inset-0 z-[70] hidden items-end sm:items-center justify-center modal-scrim p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
+    <div class="glass-modal rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 anim-in safe-bottom">
+      <div class="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-4">
         <i data-lucide="alert-triangle" class="w-5 h-5"></i>
       </div>
       <h3 id="resetModalTitle" class="text-base font-bold">Reset Data Analisis?</h3>
@@ -1004,21 +1321,21 @@
         File laporan aktif beserta seluruh metrik, grafik, filter, pilihan produk/toko, proyeksi, dan rekomendasi akan dihapus. Dashboard akan kembali ke keadaan kosong (tema tampilan tetap tersimpan).
       </p>
       <div class="flex items-center gap-2.5 mt-6">
-        <button id="btnCancelReset" type="button" class="flex-1 h-11 rounded-xl card text-xs font-bold hover:opacity-85">Batal</button>
-        <button id="btnConfirmReset" type="button" class="flex-1 h-11 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700">Ya, Reset Data</button>
+        <button id="btnCancelReset" type="button" class="flex-1 h-11 rounded-xl card btn-glass text-xs font-bold">Batal</button>
+        <button id="btnConfirmReset" type="button" class="flex-1 h-11 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 active:scale-[0.97] transition">Ya, Reset Data</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Column Mapping & Quality Audit -->
-  <div id="mappingModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center bg-[#111214]/55 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="mappingModalTitle">
-    <div class="card rounded-t-3xl sm:rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden anim-in">
+  <div id="mappingModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center modal-scrim p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="mappingModalTitle">
+    <div class="glass-modal rounded-t-3xl sm:rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden anim-in">
       <div class="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
         <div>
           <h3 id="mappingModalTitle" class="text-base font-bold">Pemetaan Kolom &amp; Kualitas Data</h3>
           <p class="text-xs muted mt-0.5">Sesuaikan pemetaan kolom secara manual jika struktur laporan berbeda</p>
         </div>
-        <button id="btnCloseMapping" type="button" class="w-9 h-9 rounded-xl subtle flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="btnCloseMapping" type="button" class="w-9 h-9 rounded-xl subtle btn-glass flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div class="p-5 overflow-y-auto scroll-thin space-y-5">
         <div id="qualityAuditBox" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"></div>
@@ -1028,34 +1345,34 @@
           <div id="mappingFieldsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"></div>
         </div>
       </div>
-      <div class="px-5 py-3.5 border-t border-[var(--border-hairline)] flex items-center justify-end gap-2">
-        <button id="btnCancelMapping" type="button" class="h-10 px-4 rounded-xl card text-xs font-bold">Tutup</button>
-        <button id="btnApplyMapping" type="button" class="h-10 px-4 rounded-xl bg-[#111214] dark:bg-white text-white dark:text-[#111214] text-xs font-bold">Terapkan</button>
+      <div class="px-5 py-3.5 border-t border-[var(--border-hairline)] flex items-center justify-end gap-2 safe-bottom">
+        <button id="btnCancelMapping" type="button" class="h-10 px-4 rounded-xl card btn-glass text-xs font-bold">Tutup</button>
+        <button id="btnApplyMapping" type="button" class="h-10 px-4 rounded-xl btn-primary text-xs font-bold">Terapkan</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Export Options -->
-  <div id="exportModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center bg-[#111214]/55 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
-    <div class="card rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 anim-in">
+  <div id="exportModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center modal-scrim p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="glass-modal rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 anim-in safe-bottom">
       <div class="flex items-center justify-between mb-4">
         <div>
           <h3 id="exportModalTitle" class="text-base font-bold">Export Laporan Analisis</h3>
           <p id="exportScopeText" class="text-xs muted mt-0.5">Mengikuti filter aktif</p>
         </div>
-        <button id="btnCloseExport" type="button" class="w-9 h-9 rounded-xl subtle flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="btnCloseExport" type="button" class="w-9 h-9 rounded-xl subtle btn-glass flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div class="space-y-2.5">
-        <button id="btnDoExportXlsx" type="button" class="w-full p-3.5 rounded-2xl subtle hover:border-emerald-500 text-left flex items-center gap-3 transition">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0"><i data-lucide="file-spreadsheet" class="w-5 h-5"></i></div>
+        <button id="btnDoExportXlsx" type="button" class="w-full p-3.5 rounded-2xl subtle hover:border-emerald-500 btn-glass text-left flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0"><i data-lucide="file-spreadsheet" class="w-5 h-5"></i></div>
           <div><p class="text-xs sm:text-sm font-bold">Export Workbook Excel (.xlsx)</p><p class="text-[11px] muted">Multi-sheet: Ringkasan, Produk &amp; Business Insights</p></div>
         </button>
-        <button id="btnDoExportCsv" type="button" class="w-full p-3.5 rounded-2xl subtle hover:border-sky-500 text-left flex items-center gap-3 transition">
-          <div class="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0"><i data-lucide="file-text" class="w-5 h-5"></i></div>
+        <button id="btnDoExportCsv" type="button" class="w-full p-3.5 rounded-2xl subtle hover:border-sky-500 btn-glass text-left flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0"><i data-lucide="file-text" class="w-5 h-5"></i></div>
           <div><p class="text-xs sm:text-sm font-bold">Export Ringkasan Produk (.csv)</p><p class="text-[11px] muted">Ringan UTF-8 dengan periode tanggal aktif</p></div>
         </button>
-        <button id="btnDoExportPdf" type="button" class="w-full p-3.5 rounded-2xl subtle hover:border-amber-500 text-left flex items-center gap-3 transition">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
+        <button id="btnDoExportPdf" type="button" class="w-full p-3.5 rounded-2xl subtle hover:border-amber-500 btn-glass text-left flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
           <div><p class="text-xs sm:text-sm font-bold">Cetak / Simpan PDF</p><p class="text-[11px] muted">Buka dialog cetak browser (Save as PDF)</p></div>
         </button>
       </div>
@@ -1063,11 +1380,11 @@
   </div>
 
   <!-- MODAL: Mobile Filter Sheet -->
-  <div id="mobileFilterModal" class="fixed inset-0 z-[65] hidden items-end justify-center bg-[#111214]/55 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="mobileFilterTitle">
-    <div class="card rounded-t-3xl w-full max-w-lg p-5 space-y-4 anim-in safe-bottom">
+  <div id="mobileFilterModal" class="fixed inset-0 z-[65] hidden items-end justify-center modal-scrim" role="dialog" aria-modal="true" aria-labelledby="mobileFilterTitle">
+    <div class="glass-modal rounded-t-3xl w-full max-w-lg max-h-[85vh] overflow-y-auto scroll-thin p-5 space-y-4 anim-in safe-bottom">
       <div class="flex items-center justify-between">
         <h3 id="mobileFilterTitle" class="text-base font-bold">Filter Analisis</h3>
-        <button id="btnCloseFilterSheet" type="button" class="w-9 h-9 rounded-xl subtle flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="btnCloseFilterSheet" type="button" class="w-9 h-9 rounded-xl subtle btn-glass flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div><label for="mFilterDateFrom" class="block text-[11px] font-semibold muted mb-1">Dari Tanggal</label><input id="mFilterDateFrom" type="date" class="w-full h-11 rounded-xl subtle px-3 text-xs font-medium" /></div>
@@ -1079,23 +1396,23 @@
         <div><label for="mFilterContentType" class="block text-[11px] font-semibold muted mb-1">Konten</label><select id="mFilterContentType" class="w-full h-11 rounded-xl subtle px-3 text-xs font-medium"></select></div>
       </div>
       <div class="flex items-center gap-2.5 pt-2">
-        <button id="btnMobileSheetReset" type="button" class="flex-1 h-11 rounded-xl card text-xs font-bold">Reset</button>
-        <button id="btnMobileSheetApply" type="button" class="flex-[2] h-11 rounded-xl bg-[#111214] dark:bg-white text-white dark:text-[#111214] text-xs font-bold">Terapkan</button>
+        <button id="btnMobileSheetReset" type="button" class="flex-1 h-11 rounded-xl card btn-glass text-xs font-bold">Reset</button>
+        <button id="btnMobileSheetApply" type="button" class="flex-[2] h-11 rounded-xl btn-primary text-xs font-bold">Terapkan</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Detail Drilldown -->
-  <div id="detailModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center bg-[#111214]/55 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="card rounded-t-3xl sm:rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden anim-in">
+  <div id="detailModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center modal-scrim p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="glass-modal rounded-t-3xl sm:rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden anim-in">
       <div class="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h3 id="modalTitle" class="text-base font-bold truncate">Detail</h3>
           <p id="modalSubtitle" class="text-xs muted mt-0.5 truncate">-</p>
         </div>
-        <button id="btnCloseModal" type="button" class="w-9 h-9 rounded-xl subtle flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="btnCloseModal" type="button" class="w-9 h-9 rounded-xl subtle btn-glass flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <div id="modalBody" class="p-5 overflow-y-auto scroll-thin space-y-3 text-xs sm:text-sm"></div>
+      <div id="modalBody" class="p-5 overflow-y-auto scroll-thin space-y-3 text-xs sm:text-sm safe-bottom"></div>
     </div>
   </div>
 
