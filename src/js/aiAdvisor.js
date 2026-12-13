@@ -1,4 +1,9 @@
-import { AI_DEFAULT_MODEL, AI_PRESET_MODELS, STORAGE_AI_CONFIG_KEY } from './config.js';
+import {
+  AI_DEFAULT_MODEL,
+  AI_PRESET_MODELS,
+  STORAGE_AI_CONFIG_KEY,
+  STORAGE_AI_MODELS_CACHE_KEY,
+} from './config.js';
 import { state, resetAiStateData } from './state.js';
 import {
   escapeHtml,
@@ -90,12 +95,235 @@ function setAiTestStatus(msg, variant) {
   box.textContent = msg;
 }
 
-export function openAiSettingsModal() {
-  const cfg = loadAiConfig();
-  const keyInp = document.getElementById('aiApiKeyInput');
+const DEFAULT_MODEL_OPTIONS = [
+  { id: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' },
+  { id: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro' },
+];
+
+const EXCLUDED_MODEL_PATTERNS = ['embedding', 'imagen', 'veo', 'aqa'];
+
+function extractModelVersion(id) {
+  const m = String(id || '').match(/gemini-(\d+(?:\.\d+)?)/i);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+function getModelSortPriority(id) {
+  const lower = String(id || '').toLowerCase();
+  const isSpecialized = /(tts|image|audio|vision|robotics|computer-use|live)/.test(lower);
+  const isExperimental = /(exp|preview|thinking|-\d{3,4}$)/.test(lower);
+  const isLite = lower.includes('lite');
+  const isFlash = lower.includes('flash');
+  const isPro = lower.includes('pro');
+
+  if (isFlash && !isSpecialized && !isExperimental && !isLite) return 1;
+  if (isFlash && !isSpecialized && !isExperimental) return 2;
+  if (isFlash && !isSpecialized) return 3;
+  if (isPro && !isSpecialized && !isExperimental) return 4;
+  if (isPro && !isSpecialized) return 5;
+  if (!isSpecialized) return 6;
+  return 7;
+}
+
+export function filterAndSortGeminiModels(rawModels) {
+  if (!Array.isArray(rawModels)) return [];
+  const seen = new Set();
+  const filtered = [];
+
+  for (const m of rawModels) {
+    if (!m || typeof m.name !== 'string') continue;
+    const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+    if (!methods.includes('generateContent')) continue;
+
+    const id = m.name.trim().replace(/^models\//i, '');
+    const lower = id.toLowerCase();
+    if (!id || !lower.includes('gemini')) continue;
+    if (EXCLUDED_MODEL_PATTERNS.some((pat) => lower.includes(pat))) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const displayName = String(m.displayName || id).trim();
+    filtered.push({ id, displayName });
+  }
+
+  return filtered.sort((a, b) => {
+    const pa = getModelSortPriority(a.id);
+    const pb = getModelSortPriority(b.id);
+    if (pa !== pb) return pa - pb;
+    const va = extractModelVersion(a.id);
+    const vb = extractModelVersion(b.id);
+    if (va !== vb) return vb - va;
+    if (a.id.length !== b.id.length) return a.id.length - b.id.length;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function loadCachedGeminiModels() {
+  try {
+    const raw = localStorage.getItem(STORAGE_AI_MODELS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((m) => m && typeof m.id === 'string' && m.id.trim())
+      .map((m) => ({
+        id: m.id.trim().replace(/^models\//i, ''),
+        displayName: String(m.displayName || m.id).trim(),
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
+export function saveCachedGeminiModels(models) {
+  try {
+    localStorage.setItem(STORAGE_AI_MODELS_CACHE_KEY, JSON.stringify(models || []));
+  } catch (_) {}
+}
+
+export function populateAiModelSelect(models, preferredModel, { autoFallbackToFirst = false, fromCache = false } = {}) {
   const modelSel = document.getElementById('aiModelSelect');
   const customWrap = document.getElementById('aiCustomModelWrap');
   const customInp = document.getElementById('aiCustomModelInput');
+  const hintEl = document.getElementById('aiModelsMetaHint');
+  if (!modelSel) return preferredModel || AI_DEFAULT_MODEL;
+
+  const list = Array.isArray(models) && models.length > 0 ? models : DEFAULT_MODEL_OPTIONS;
+  const optionHtml = list
+    .map((m) => {
+      const id = sanitizeAiModelName(m.id);
+      const disp = String(m.displayName || id).trim();
+      const label = disp.toLowerCase() === id.toLowerCase() ? id : `${disp} (${id})`;
+      return `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`;
+    })
+    .join('');
+
+  modelSel.innerHTML = `${optionHtml}<option value="__custom__">Custom Model (Ketik Manual)</option>`;
+
+  const availableIds = list.map((m) => sanitizeAiModelName(m.id));
+  const cleanPreferred = sanitizeAiModelName(preferredModel);
+  let selectedId = cleanPreferred;
+
+  if (availableIds.includes(cleanPreferred)) {
+    modelSel.value = cleanPreferred;
+    if (customWrap) customWrap.classList.add('hidden');
+    if (customInp) customInp.value = '';
+  } else if (autoFallbackToFirst && availableIds.length > 0) {
+    selectedId = availableIds[0];
+    modelSel.value = selectedId;
+    if (customWrap) customWrap.classList.add('hidden');
+    if (customInp) customInp.value = '';
+  } else if (!AI_PRESET_MODELS.includes(cleanPreferred)) {
+    modelSel.value = '__custom__';
+    if (customWrap) customWrap.classList.remove('hidden');
+    if (customInp) customInp.value = cleanPreferred;
+  } else {
+    selectedId = availableIds[0] || AI_DEFAULT_MODEL;
+    modelSel.value = selectedId;
+    if (customWrap) customWrap.classList.add('hidden');
+    if (customInp) customInp.value = '';
+  }
+
+  if (hintEl) {
+    if (Array.isArray(models) && models.length > 0) {
+      hintEl.classList.remove('hidden');
+      hintEl.textContent = fromCache
+        ? `${models.length} model aktif dimuat dari cache lokal. Klik "Muat Model" untuk menyegarkan.`
+        : `${models.length} model Gemini tersedia untuk API key kamu (varian Flash & Pro diprioritaskan di atas).`;
+    } else {
+      hintEl.classList.add('hidden');
+      hintEl.textContent = '';
+    }
+  }
+
+  return selectedId;
+}
+
+/**
+ * Direct client-side REST fetch of available Gemini models for the user's BYOK API key.
+ */
+export async function fetchAvailableGeminiModels(apiKey) {
+  const cleanKey = String(apiKey || '').trim();
+  if (!cleanKey) {
+    const e = new Error('Masukkan Gemini API Key terlebih dahulu untuk memuat daftar model.');
+    e.status = 400;
+    e.needsSettings = true;
+    throw e;
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
+  let resp;
+  try {
+    resp = await fetch(url, { method: 'GET' });
+  } catch (netErr) {
+    const errInfo = formatGeminiError(0, netErr?.message || '', 'models');
+    const e = new Error(errInfo.text);
+    e.status = 0;
+    e.needsSettings = errInfo.needsSettings;
+    throw e;
+  }
+
+  let json = null;
+  try {
+    json = await resp.json();
+  } catch (_) {}
+
+  if (!resp.ok) {
+    const apiMsg = json?.error?.message || resp.statusText || '';
+    const errInfo = formatGeminiError(resp.status, apiMsg, 'models');
+    const e = new Error(errInfo.text);
+    e.status = resp.status;
+    e.needsSettings = errInfo.needsSettings;
+    throw e;
+  }
+
+  const models = filterAndSortGeminiModels(json?.models || []);
+  if (!models.length) {
+    const e = new Error('Tidak ditemukan model Gemini yang mendukung generateContent pada API key ini.');
+    e.status = 404;
+    e.needsSettings = true;
+    throw e;
+  }
+
+  saveCachedGeminiModels(models);
+  return models;
+}
+
+export async function handleRefreshAiModels() {
+  const apiKey = (document.getElementById('aiApiKeyInput')?.value || '').trim();
+  if (!apiKey) {
+    setAiTestStatus('Masukkan Gemini API Key terlebih dahulu sebelum memuat daftar model.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btnRefreshAiModels');
+  const lbl = document.getElementById('btnRefreshAiModelsLabel');
+  const icon = document.getElementById('btnRefreshAiModelsIcon');
+  const prevModel = getAiFormConfig().model;
+
+  if (btn) btn.disabled = true;
+  if (lbl) lbl.textContent = 'Memuat...';
+  if (icon) icon.classList.add('spin-ring');
+  setAiTestStatus('Mengambil daftar model Gemini yang aktif untuk API key kamu...', 'info');
+
+  try {
+    const models = await fetchAvailableGeminiModels(apiKey);
+    const chosen = populateAiModelSelect(models, prevModel, { autoFallbackToFirst: true, fromCache: false });
+    const switchedNote = chosen !== prevModel ? ` Otomatis dipilih: ${chosen}.` : '';
+    setAiTestStatus(`Berhasil memuat ${models.length} model Gemini.${switchedNote}`, 'success');
+    showToast(`${models.length} model Gemini berhasil dimuat.`, 'success');
+  } catch (err) {
+    setAiTestStatus(err.message || 'Gagal memuat daftar model Gemini.', 'error');
+    showToast(err.message || 'Gagal memuat model.', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+    if (lbl) lbl.textContent = 'Muat Model';
+    if (icon) icon.classList.remove('spin-ring');
+  }
+}
+
+export function openAiSettingsModal() {
+  const cfg = loadAiConfig();
+  const keyInp = document.getElementById('aiApiKeyInput');
   const visBtn = document.getElementById('btnToggleAiKeyVis');
 
   if (keyInp) {
@@ -106,17 +334,8 @@ export function openAiSettingsModal() {
     visBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
   }
 
-  if (modelSel) {
-    if (AI_PRESET_MODELS.includes(cfg.model)) {
-      modelSel.value = cfg.model;
-      if (customWrap) customWrap.classList.add('hidden');
-      if (customInp) customInp.value = '';
-    } else {
-      modelSel.value = '__custom__';
-      if (customWrap) customWrap.classList.remove('hidden');
-      if (customInp) customInp.value = cfg.model;
-    }
-  }
+  const cachedModels = loadCachedGeminiModels();
+  populateAiModelSelect(cachedModels, cfg.model, { autoFallbackToFirst: false, fromCache: cachedModels.length > 0 });
 
   document.querySelectorAll('input[name="aiTone"]').forEach((r) => {
     r.checked = r.value === cfg.tone;
@@ -172,6 +391,7 @@ export function handleSaveAiConfig() {
 export function handleClearAiKey() {
   try {
     localStorage.removeItem(STORAGE_AI_CONFIG_KEY);
+    localStorage.removeItem(STORAGE_AI_MODELS_CACHE_KEY);
   } catch (_) {}
   const keyInp = document.getElementById('aiApiKeyInput');
   if (keyInp) {
@@ -180,12 +400,7 @@ export function handleClearAiKey() {
   }
   const visBtn = document.getElementById('btnToggleAiKeyVis');
   if (visBtn) visBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
-  const modelSel = document.getElementById('aiModelSelect');
-  if (modelSel) modelSel.value = AI_DEFAULT_MODEL;
-  const customWrap = document.getElementById('aiCustomModelWrap');
-  if (customWrap) customWrap.classList.add('hidden');
-  const customInp = document.getElementById('aiCustomModelInput');
-  if (customInp) customInp.value = '';
+  populateAiModelSelect([], AI_DEFAULT_MODEL, { autoFallbackToFirst: true });
   document.querySelectorAll('input[name="aiTone"]').forEach((r) => {
     r.checked = r.value === 'santai';
   });
@@ -672,6 +887,7 @@ export async function callGeminiApi({ apiKey, model, systemPrompt, contents, max
   } catch (netErr) {
     const errInfo = formatGeminiError(0, netErr?.message || '', cleanModel);
     const e = new Error(errInfo.text);
+    e.status = 0;
     e.needsSettings = errInfo.needsSettings;
     throw e;
   }
@@ -685,6 +901,7 @@ export async function callGeminiApi({ apiKey, model, systemPrompt, contents, max
     const apiMsg = json?.error?.message || resp.statusText || '';
     const errInfo = formatGeminiError(resp.status, apiMsg, cleanModel);
     const e = new Error(errInfo.text);
+    e.status = resp.status;
     e.needsSettings = errInfo.needsSettings;
     throw e;
   }
@@ -693,6 +910,7 @@ export async function callGeminiApi({ apiKey, model, systemPrompt, contents, max
   const text = Array.isArray(parts) ? parts.map((p) => p.text || '').join('').trim() : '';
   if (!text) {
     const e = new Error('Gemini tidak mengembalikan teks jawaban. Coba ulangi beberapa saat lagi.');
+    e.status = 200;
     e.needsSettings = false;
     throw e;
   }
@@ -715,17 +933,47 @@ export async function testAiConnection() {
   if (lbl) lbl.textContent = 'Menguji...';
   setAiTestStatus(`Menghubungi model ${form.model}...`, 'info');
 
-  try {
-    await callGeminiApi({
+  const pingModel = (modelId) =>
+    callGeminiApi({
       apiKey: form.apiKey,
-      model: form.model,
+      model: modelId,
       contents: [{ role: 'user', parts: [{ text: 'Balas hanya satu kata: OK' }] }],
       maxOutputTokens: 16,
       temperature: 0,
     });
+
+  try {
+    await pingModel(form.model);
     setAiTestStatus(`Koneksi berhasil! Model "${form.model}" siap digunakan.`, 'success');
     showToast('Koneksi Gemini API berhasil!', 'success');
   } catch (err) {
+    if (err.status === 404) {
+      setAiTestStatus(
+        `Model "${form.model}" tidak tersedia (HTTP 404). Memuat daftar model aktif untuk API key kamu...`,
+        'info'
+      );
+      try {
+        const models = await fetchAvailableGeminiModels(form.apiKey);
+        // Pick top recommended flash variant (or first available)
+        const preferredFlash = models.find((m) => m.id.toLowerCase().includes('flash')) || models[0];
+        const fallbackModel = populateAiModelSelect(models, preferredFlash.id, {
+          autoFallbackToFirst: true,
+          fromCache: false,
+        });
+        setAiTestStatus(`Mencoba ulang koneksi dengan model "${fallbackModel}"...`, 'info');
+        await pingModel(fallbackModel);
+        setAiTestStatus(
+          `Model "${form.model}" tidak tersedia, otomatis beralih ke "${fallbackModel}" dan koneksi berhasil! Klik Simpan untuk menyimpan pilihan.`,
+          'success'
+        );
+        showToast(`Terhubung otomatis dengan model ${fallbackModel}!`, 'success');
+        return;
+      } catch (retryErr) {
+        setAiTestStatus(retryErr.message || 'Gagal memuat model alternatif dari Gemini API.', 'error');
+        showToast(retryErr.message || 'Tes koneksi gagal.', 'error');
+        return;
+      }
+    }
     setAiTestStatus(err.message || 'Gagal menguji koneksi Gemini API.', 'error');
     showToast(err.message || 'Tes koneksi gagal.', 'error');
   } finally {
@@ -1016,6 +1264,7 @@ export function bindAiEvents() {
     if (wrap) wrap.classList.toggle('hidden', e.target.value !== '__custom__');
   });
 
+  document.getElementById('btnRefreshAiModels')?.addEventListener('click', handleRefreshAiModels);
   document.getElementById('btnTestAiConn')?.addEventListener('click', testAiConnection);
   document.getElementById('btnSaveAiConfig')?.addEventListener('click', handleSaveAiConfig);
   document.getElementById('btnClearAiKey')?.addEventListener('click', handleClearAiKey);

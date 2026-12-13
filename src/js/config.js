@@ -2,6 +2,7 @@ export const STORAGE_THEME_KEY = 'affilitrack_theme_v3';
 export const STORAGE_REMEMBER_KEY = 'affilitrack_remember_optin_v3';
 export const STORAGE_LAST_REPORT_KEY = 'affilitrack_last_report_v3';
 export const STORAGE_AI_CONFIG_KEY = 'affilitrack_ai_config_v3';
+export const STORAGE_AI_MODELS_CACHE_KEY = 'affilitrack_ai_models_cache_v3';
 
 export const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
 export const AI_PRESET_MODELS = ['gemini-2.5-flash', 'gemini-2.5-pro'];
