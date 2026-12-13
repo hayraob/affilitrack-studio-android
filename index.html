@@ -640,10 +640,26 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0 flex-wrap">
-              <button id="btnAiAdvisorSettings" type="button" title="Atur API Key, Model &amp; Gaya Bahasa"
+              <div id="aiSpeedModeQuickToggle" role="group" aria-label="Mode kecepatan analisis AI"
+                class="inline-flex items-center p-0.5 rounded-xl subtle border border-[var(--border-hairline)]">
+                <button type="button" data-speed-mode="balanced"
+                  class="ai-speed-toggle-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition">
+                  Cepat &amp; Tajam
+                </button>
+                <button type="button" data-speed-mode="deep"
+                  class="ai-speed-toggle-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition muted">
+                  Mendalam
+                </button>
+              </div>
+              <button id="btnAiAdvisorSettings" type="button" title="Atur API Key, Model, Mode &amp; Gaya Bahasa"
                 class="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl card btn-glass text-xs font-semibold">
                 <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
                 <span>Pengaturan AI</span>
+              </button>
+              <button id="btnStopAiAudit" type="button"
+                class="hidden inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-bold hover:bg-rose-500/20 transition">
+                <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
+                <span>Hentikan</span>
               </button>
               <button id="btnRunAiAudit" type="button"
                 class="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-bold btn-primary disabled:opacity-55">
@@ -687,9 +703,9 @@
 
           <div id="aiAuditEmpty" class="p-4 sm:p-5 rounded-2xl subtle flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="space-y-1.5">
-              <p class="text-xs sm:text-sm font-bold">Bedah Arus Kas, Kebocoran Komisi &amp; Strategi Konten dalam 1 Klik</p>
+              <p class="text-xs sm:text-sm font-bold">Bedah Arus Kas, Kebocoran Komisi &amp; Strategi Konten secara Real-Time</p>
               <p class="text-xs muted leading-relaxed">
-                AI hanya menerima ringkasan angka matang (bukan baris mentah Excel/CSV) untuk menyusun 4 bagian: <strong>Kondisi &amp; Arus Kas</strong>, <strong>Kebocoran Komisi</strong>, <strong>Efisiensi Produk &amp; Pola Pembeli</strong>, dan <strong>3 Langkah Konkret Minggu Ini</strong>.
+                AI hanya menerima ringkasan angka matang (bukan baris mentah Excel/CSV) dan mengalirkan analisa langsung dalam 4 bagian: <strong>Kesehatan Komisi &amp; Arus Kas</strong>, <strong>Kebocoran &amp; Risiko Tersembunyi</strong>, <strong>Efisiensi Produk &amp; Pola Jam Pembeli</strong>, serta <strong>Rencana Eksekusi Minggu Ini</strong>.
               </p>
             </div>
           </div>
@@ -742,6 +758,11 @@
               <input id="aiChatInput" type="text" autocomplete="off"
                 placeholder="Tanya apa saja tentang data laporan kamu saat ini..."
                 class="flex-1 min-w-0 h-11 px-3.5 rounded-xl subtle text-xs sm:text-sm focus:outline-none" />
+              <button id="btnStopAiChat" type="button" aria-label="Hentikan jawaban AI"
+                class="hidden shrink-0 inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-500/20 transition">
+                <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
+                <span class="hidden sm:inline">Hentikan</span>
+              </button>
               <button id="btnSendAiChat" type="submit" aria-label="Kirim pertanyaan ke AI"
                 class="shrink-0 inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl text-xs font-bold btn-primary disabled:opacity-50">
                 <i data-lucide="send" class="w-3.5 h-3.5"></i>
@@ -1157,8 +1178,9 @@
             </button>
           </div>
           <select id="aiModelSelect" class="w-full h-10 rounded-xl subtle px-3 text-xs sm:text-sm font-medium focus:outline-none">
-            <option value="gemini-2.5-flash">Gemini 2.5 Flash (gemini-2.5-flash)</option>
-            <option value="gemini-2.5-pro">Gemini 2.5 Pro (gemini-2.5-pro)</option>
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash (gemini-2.5-flash) — Rekomendasi: Cepat &amp; Tajam</option>
+            <option value="gemini-2.5-pro">Gemini 2.5 Pro (gemini-2.5-pro) — Paling Mendalam</option>
+            <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (gemini-2.5-flash-lite) — Paling Ringan</option>
             <option value="__custom__">Custom Model (Ketik Manual)</option>
           </select>
           <p id="aiModelsMetaHint" class="text-[11px] muted leading-snug hidden"></p>
@@ -1166,6 +1188,26 @@
             <input id="aiCustomModelInput" type="text" autocomplete="off" spellcheck="false"
               placeholder="Masukkan nama model, misal: gemini-2.5-flash-lite"
               class="w-full h-10 px-3.5 rounded-xl subtle text-xs sm:text-sm num focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="block text-[11px] font-bold uppercase tracking-wider muted">Mode Kecepatan &amp; Kedalaman</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="p-3 rounded-2xl subtle cursor-pointer flex items-start gap-2.5 border border-transparent has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-500/5 transition">
+              <input type="radio" name="aiSpeedMode" value="balanced" checked class="mt-0.5 accent-emerald-600" />
+              <div>
+                <p class="text-xs font-bold">Cepat &amp; Tajam (Default)</p>
+                <p class="text-[11px] muted mt-0.5">Respons awal ~2–3 detik, analisis tetap tajam (thinking seimbang).</p>
+              </div>
+            </label>
+            <label class="p-3 rounded-2xl subtle cursor-pointer flex items-start gap-2.5 border border-transparent has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-500/5 transition">
+              <input type="radio" name="aiSpeedMode" value="deep" class="mt-0.5 accent-emerald-600" />
+              <div>
+                <p class="text-xs font-bold">Analisa Mendalam</p>
+                <p class="text-[11px] muted mt-0.5">Thinking penuh tanpa batas untuk bedah strategi ekstra panjang.</p>
+              </div>
+            </label>
           </div>
         </div>
 

@@ -17,29 +17,51 @@ import {
 import { isIndirectOrder, isLostStatus, isPotentialStatus } from './finance.js';
 
 export const SYSTEM_PROMPT = [
-  'Kamu adalah Konsultan Strategi Affiliate TikTok Shop & Analis Keuangan berpengalaman yang sangat tajam membaca pola data penjualan, konversi konten, dan arus kas komisi affiliate.',
-  'ATURAN AKURASI KETAT (WAJIB DIPATUHI 100%):',
-  '1. HANYA gunakan angka, nama produk, nama toko, dan ID konten yang benar-benar ada di dalam JSON data yang diberikan. DILARANG KERAS mengarang, menebak, atau menambahkan angka di luar JSON.',
-  '2. WAJIB pisahkan secara tegas antara: (a) komisi sudah cair (paidCommission), (b) estimasi komisi pending (processingEstimate + unpaidEstimate), dan (c) estimasi komisi hangus/tidak memenuhi syarat/ditahan (ineligibleLostEstimate). Dilarang mencampuradukkan ketiga kategori tersebut.',
-  '3. Selalu format nilai Rupiah dengan rapi menggunakan titik pemisah ribuan (contoh: Rp 1.027.084).',
-  '4. Jika ada metrik bernilai 0 atau null (misalnya median/rata-rata hari pencairan belum tersedia karena tanggal pencairan kosong), sampaikan apa adanya secara jujur.',
-  '5. Tulis dalam Bahasa Indonesia yang jernih, mengalir, konkret, dan tidak bertele-tele. Gunakan struktur Markdown ringan (heading ###, **bold**, dan bullet list -) tanpa tabel kompleks.',
+  'Kamu adalah Konsultan Strategi Affiliate TikTok Shop & Analis Keuangan senior yang tajam, langsung ke inti masalah, dan berbasis bukti angka.',
+  'ATURAN WAJIB (PATUHI 100%):',
+  '1. ZERO BASA-BASI: Langsung masuk ke daging analisis dari kalimat pertama. DILARANG KERAS memakai salam pembuka/penutup seperti "Halo", "Hai", "Berikut adalah analisa", "Tentu saja", "Semoga bermanfaat", atau "Jika ada pertanyaan lain".',
+  '2. DETAIL & BERBASIS BUKTI ANGKA: Setiap poin analisis WAJIB mengikuti alur: Apa yang terjadi (angka & persentase tepat dari JSON) → Kenapa ini penting/berisiko → Langkah taktis spesifik (sebut nama produk, nama toko, ID konten, jam posting/upload, atau ide angle/hook konten yang konkret).',
+  '3. ANTI-HALUSINASI & PEMISAHAN KOMISI KETAT: HANYA gunakan angka, nama produk, toko, dan ID konten yang ada di dalam JSON. DILARANG mengarang angka atau mencampuradukkan komisi sudah cair (paidCommission), estimasi komisi pending (processingEstimate & unpaidEstimate), dan estimasi komisi hangus/gagal/ditahan (ineligibleLostEstimate).',
+  '4. FORMAT RUPIAH & KEJUJURAN DATA: Format semua nilai Rupiah dengan titik pemisah ribuan (contoh: Rp 1.027.084). Jika metrik bernilai 0 atau null (misal cashflowWindow belum punya tanggal cair), nyatakan apa adanya secara jujur tanpa menebak.',
+  '5. RAMAH LAYAR HP: Tulis dalam Bahasa Indonesia yang padat, tajam, dan enak dipindai di ponsel. Gunakan Markdown ringan (heading ###, **bold**, *italic*, `kode`, bullet list -, dan pemisah ---). Jangan buat tabel Markdown lebar.',
 ].join('\n');
 
 export function buildAiSystemPrompt(tone) {
   const toneInstruction =
     tone === 'profesional'
-      ? 'GAYA BAHASA: Profesional, ringkas, objektif, dan terstruktur seperti laporan eksekutif (sapaan: "Anda"). Langsung ke poin inti dan rekomendasi strategis.'
-      : 'GAYA BAHASA: Santai, ramah, mudah dipahami kreator affiliate, tapi tetap tajam berbasis angka (sapaan: "kamu"). Hindari jargon keuangan yang berbelit.';
+      ? 'GAYA BAHASA: Profesional, tajam, objektif, dan terstruktur layaknya memo eksekutif (sapaan: "Anda"). Tetap tanpa basa-basi pembuka/penutup.'
+      : 'GAYA BAHASA: Santai, lugas, dan mudah dipraktikkan kreator affiliate, tetap tajam berbasis data (sapaan: "kamu"). Tetap tanpa basa-basi pembuka/penutup.';
   return `${SYSTEM_PROMPT}\n\n${toneInstruction}`;
+}
+
+export function buildAiSystemPromptWithData(tone, payload) {
+  const base = buildAiSystemPrompt(tone);
+  return `${base}\n\nDATA RINGKASAN LAPORAN AFFILIATE TERFILTER (JSON MINIFIED — SATU-SATUNYA SUMBER FAKTA):\n${JSON.stringify(payload)}`;
 }
 
 export function sanitizeAiModelName(raw) {
   return String(raw || '').trim().replace(/^models\//i, '') || AI_DEFAULT_MODEL;
 }
 
+export function supportsThinkingBudget(modelId) {
+  const lower = sanitizeAiModelName(modelId).toLowerCase();
+  if (/(tts|image|audio|vision|robotics|computer-use|live)/.test(lower)) return false;
+  return lower.includes('2.5-flash');
+}
+
+export function resolveThinkingBudget(modelId, speedMode, taskType) {
+  if (speedMode === 'deep') return null;
+  if (!supportsThinkingBudget(modelId)) return null;
+  return taskType === 'chat' ? 512 : 1024;
+}
+
 export function loadAiConfig() {
-  const fallback = { apiKey: '', model: AI_DEFAULT_MODEL, tone: 'santai' };
+  const fallback = {
+    apiKey: '',
+    model: AI_DEFAULT_MODEL,
+    tone: 'santai',
+    speedMode: 'balanced',
+  };
   try {
     const raw = localStorage.getItem(STORAGE_AI_CONFIG_KEY);
     if (!raw) return fallback;
@@ -48,6 +70,7 @@ export function loadAiConfig() {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
       model: sanitizeAiModelName(parsed.model),
       tone: parsed.tone === 'profesional' ? 'profesional' : 'santai',
+      speedMode: parsed.speedMode === 'deep' ? 'deep' : 'balanced',
     };
   } catch (_) {
     return fallback;
@@ -59,6 +82,7 @@ export function saveAiConfig(cfg) {
     apiKey: String(cfg.apiKey || '').trim(),
     model: sanitizeAiModelName(cfg.model),
     tone: cfg.tone === 'profesional' ? 'profesional' : 'santai',
+    speedMode: cfg.speedMode === 'deep' ? 'deep' : 'balanced',
   };
   try {
     localStorage.setItem(STORAGE_AI_CONFIG_KEY, JSON.stringify(payload));
@@ -73,7 +97,9 @@ function getAiFormConfig() {
   const model = selVal === '__custom__' ? sanitizeAiModelName(customVal) : sanitizeAiModelName(selVal);
   const toneEl = document.querySelector('input[name="aiTone"]:checked');
   const tone = toneEl && toneEl.value === 'profesional' ? 'profesional' : 'santai';
-  return { apiKey, model, tone, isCustomEmpty: selVal === '__custom__' && !customVal };
+  const speedEl = document.querySelector('input[name="aiSpeedMode"]:checked');
+  const speedMode = speedEl && speedEl.value === 'deep' ? 'deep' : 'balanced';
+  return { apiKey, model, tone, speedMode, isCustomEmpty: selVal === '__custom__' && !customVal };
 }
 
 function setAiTestStatus(msg, variant) {
@@ -98,6 +124,7 @@ function setAiTestStatus(msg, variant) {
 const DEFAULT_MODEL_OPTIONS = [
   { id: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' },
   { id: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro' },
+  { id: 'gemini-2.5-flash-lite', displayName: 'Gemini 2.5 Flash Lite' },
 ];
 
 const EXCLUDED_MODEL_PATTERNS = ['embedding', 'imagen', 'veo', 'aqa'];
@@ -115,13 +142,33 @@ function getModelSortPriority(id) {
   const isFlash = lower.includes('flash');
   const isPro = lower.includes('pro');
 
-  if (isFlash && !isSpecialized && !isExperimental && !isLite) return 1;
-  if (isFlash && !isSpecialized && !isExperimental) return 2;
-  if (isFlash && !isSpecialized) return 3;
-  if (isPro && !isSpecialized && !isExperimental) return 4;
-  if (isPro && !isSpecialized) return 5;
-  if (!isSpecialized) return 6;
-  return 7;
+  // 1) Exact gemini-2.5-flash at very top (Rekomendasi: Cepat & Tajam)
+  if (lower === 'gemini-2.5-flash') return 0;
+  // 2) Other stable non-lite flash variants
+  if (isFlash && !isLite && !isSpecialized && !isExperimental) return 1;
+  // 3) Pro variants (Paling Mendalam)
+  if (isPro && !isSpecialized && !isExperimental) return 2;
+  if (isPro && !isSpecialized) return 3;
+  // 4) Flash-lite variants (Paling Ringan)
+  if (isFlash && isLite && !isSpecialized && !isExperimental) return 4;
+  if (isFlash && isLite && !isSpecialized) return 5;
+  // 5) Remaining flash preview/exp, then other general Gemini models, then specialized
+  if (isFlash && !isSpecialized) return 6;
+  if (!isSpecialized) return 7;
+  return 8;
+}
+
+function formatModelOptionLabel(m) {
+  const id = sanitizeAiModelName(m.id);
+  const lower = id.toLowerCase();
+  const disp = String(m.displayName || id).trim();
+  const base = disp.toLowerCase() === lower ? id : `${disp} (${id})`;
+  const isSpecialized = /(tts|image|audio|vision|robotics|computer-use|live)/.test(lower);
+  if (isSpecialized) return base;
+  if (lower === 'gemini-2.5-flash') return `${base} — Rekomendasi: Cepat & Tajam`;
+  if (lower.includes('pro')) return `${base} — Paling Mendalam`;
+  if (lower.includes('flash-lite')) return `${base} — Paling Ringan`;
+  return base;
 }
 
 export function filterAndSortGeminiModels(rawModels) {
@@ -168,7 +215,16 @@ export function loadCachedGeminiModels() {
       .map((m) => ({
         id: m.id.trim().replace(/^models\//i, ''),
         displayName: String(m.displayName || m.id).trim(),
-      }));
+      }))
+      .sort((a, b) => {
+        const pa = getModelSortPriority(a.id);
+        const pb = getModelSortPriority(b.id);
+        if (pa !== pb) return pa - pb;
+        const va = extractModelVersion(a.id);
+        const vb = extractModelVersion(b.id);
+        if (va !== vb) return vb - va;
+        return a.id.localeCompare(b.id);
+      });
   } catch (_) {
     return [];
   }
@@ -191,8 +247,7 @@ export function populateAiModelSelect(models, preferredModel, { autoFallbackToFi
   const optionHtml = list
     .map((m) => {
       const id = sanitizeAiModelName(m.id);
-      const disp = String(m.displayName || id).trim();
-      const label = disp.toLowerCase() === id.toLowerCase() ? id : `${disp} (${id})`;
+      const label = formatModelOptionLabel(m);
       return `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`;
     })
     .join('');
@@ -227,8 +282,8 @@ export function populateAiModelSelect(models, preferredModel, { autoFallbackToFi
     if (Array.isArray(models) && models.length > 0) {
       hintEl.classList.remove('hidden');
       hintEl.textContent = fromCache
-        ? `${models.length} model aktif dimuat dari cache lokal. Klik "Muat Model" untuk menyegarkan.`
-        : `${models.length} model Gemini tersedia untuk API key kamu (varian Flash & Pro diprioritaskan di atas).`;
+        ? `${models.length} model aktif dimuat dari cache lokal (diurutkan: 2.5 Flash → Pro → Flash Lite).`
+        : `${models.length} model Gemini tersedia (diurutkan: 2.5 Flash → Pro → Flash Lite).`;
     } else {
       hintEl.classList.add('hidden');
       hintEl.textContent = '';
@@ -340,10 +395,23 @@ export function openAiSettingsModal() {
   document.querySelectorAll('input[name="aiTone"]').forEach((r) => {
     r.checked = r.value === cfg.tone;
   });
+  document.querySelectorAll('input[name="aiSpeedMode"]').forEach((r) => {
+    r.checked = r.value === cfg.speedMode;
+  });
 
   setAiTestStatus('', '');
   toggleModal('aiSettingsModal', true);
   refreshIcons();
+}
+
+function syncSpeedModeQuickToggleUi(speedMode) {
+  document.querySelectorAll('#aiSpeedModeQuickToggle .ai-speed-toggle-btn').forEach((btn) => {
+    const active = btn.dataset.speedMode === speedMode;
+    btn.className = active
+      ? 'ai-speed-toggle-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition bg-[#111214] dark:bg-white text-white dark:text-[#111214] shadow-sm'
+      : 'ai-speed-toggle-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition muted hover:text-[var(--text-ink)]';
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
 }
 
 export function updateAiConnectionUi() {
@@ -363,7 +431,8 @@ export function updateAiConnectionUi() {
       badge.className =
         'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:opacity-85 transition';
       dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
-      label.textContent = `AI Siap • ${cfg.model}`;
+      const modeLbl = cfg.speedMode === 'deep' ? 'Mendalam' : 'Cepat & Tajam';
+      label.textContent = `AI Siap • ${cfg.model} • ${modeLbl}`;
     } else {
       badge.className =
         'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:opacity-85 transition';
@@ -371,6 +440,8 @@ export function updateAiConnectionUi() {
       label.textContent = 'Belum Set API Key';
     }
   }
+
+  syncSpeedModeQuickToggleUi(cfg.speedMode);
 }
 
 export function handleSaveAiConfig() {
@@ -382,8 +453,11 @@ export function handleSaveAiConfig() {
   saveAiConfig(form);
   updateAiConnectionUi();
   toggleModal('aiSettingsModal', false);
+  const modeText = form.speedMode === 'deep' ? 'Analisa Mendalam' : 'Cepat & Tajam';
   showToast(
-    form.apiKey ? `Pengaturan AI disimpan (${form.model}).` : 'Preferensi AI disimpan (API key belum diisi).',
+    form.apiKey
+      ? `Pengaturan AI disimpan (${form.model} • ${modeText}).`
+      : 'Preferensi AI disimpan (API key belum diisi).',
     'success'
   );
 }
@@ -404,6 +478,9 @@ export function handleClearAiKey() {
   document.querySelectorAll('input[name="aiTone"]').forEach((r) => {
     r.checked = r.value === 'santai';
   });
+  document.querySelectorAll('input[name="aiSpeedMode"]').forEach((r) => {
+    r.checked = r.value === 'balanced';
+  });
   setAiTestStatus('API Key berhasil dihapus dari perangkat ini.', 'info');
   updateAiConnectionUi();
   refreshIcons();
@@ -417,20 +494,44 @@ export function getAiFilterSignature() {
 
 export function updateAiFilterStaleState() {
   const badge = document.getElementById('aiFilterStaleBadge');
+  const currentSig = getAiFilterSignature();
+
+  // Auto-restore cached audit from memory when user returns to a previously audited filter (zero extra API call)
+  if (!state.aiLoading && state.aiAuditCache && state.aiAuditCache[currentSig] && state.aiAuditFilterSig !== currentSig) {
+    const cached = state.aiAuditCache[currentSig];
+    state.aiAuditMarkdown = cached.markdown;
+    state.aiAuditFinishReason = cached.finishReason || '';
+    state.aiAuditMeta = cached.meta;
+    state.aiAuditFilterSig = cached.filterSig;
+    renderAiAdvisorUi();
+    return;
+  }
+
   if (!badge) return;
-  const stale = Boolean(state.aiAuditMarkdown) && state.aiAuditFilterSig !== getAiFilterSignature();
+  const stale = Boolean(state.aiAuditMarkdown) && state.aiAuditFilterSig !== currentSig;
   badge.classList.toggle('hidden', !stale);
   badge.classList.toggle('flex', stale);
 }
 
+let activeAuditAbortController = null;
+let activeChatAbortController = null;
+
 export function resetAiSessionState() {
+  if (activeAuditAbortController) {
+    activeAuditAbortController.abort();
+    activeAuditAbortController = null;
+  }
+  if (activeChatAbortController) {
+    activeChatAbortController.abort();
+    activeChatAbortController = null;
+  }
   resetAiStateData();
   renderAiAdvisorUi();
   renderAiChatUi();
 }
 
 /**
- * Layer 1: Local Context Builder.
+ * Layer 1: Local Context Builder (Enriched for high-precision, low-token AI reasoning).
  * Aggregates filtered records into compact, pre-calculated JSON so raw spreadsheet rows are never sent to Gemini.
  */
 export function buildAiContextPayload(records) {
@@ -447,6 +548,7 @@ export function buildAiContextPayload(records) {
   let unknownEstimate = 0;
   let validGmv = 0;
   let totalUnits = 0;
+  let validUnitsTotal = 0;
   let refundUnits = 0;
   let totalBonus = 0;
   let totalTaxes = 0;
@@ -517,6 +619,7 @@ export function buildAiContextPayload(records) {
     if (isValid) {
       if (oid) validOrders.add(oid);
       validGmv += gmv;
+      validUnitsTotal += units;
     } else if (isLost) {
       if (oid) ineligOrders.add(oid);
     }
@@ -532,16 +635,22 @@ export function buildAiContextPayload(records) {
         shop: shopName,
         validUnits: 0,
         validComm: 0,
+        rowCount: 0,
+        failedRowCount: 0,
+        lostEstimate: 0,
         allOrders: new Set(),
         lostOrders: new Set(),
       });
     }
     const prod = prodMap.get(pKey);
+    prod.rowCount += 1;
     if (oid) prod.allOrders.add(oid);
     if (isValid) {
       prod.validUnits += units;
       prod.validComm += rowValidComm;
     } else {
+      prod.failedRowCount += 1;
+      prod.lostEstimate += estComm;
       if (oid) prod.lostOrders.add(oid);
       if (!leakMap.has(pKey)) {
         leakMap.set(pKey, {
@@ -578,12 +687,22 @@ export function buildAiContextPayload(records) {
     }
 
     if (!shopMap.has(shopName)) {
-      shopMap.set(shopName, { shopName, transactionCount: 0, validComm: 0, failedRowCount: 0 });
+      shopMap.set(shopName, {
+        shopName,
+        transactionCount: 0,
+        validComm: 0,
+        failedRowCount: 0,
+        lostEstimate: 0,
+      });
     }
     const sh = shopMap.get(shopName);
     sh.transactionCount += 1;
-    if (isValid) sh.validComm += rowValidComm;
-    else sh.failedRowCount += 1;
+    if (isValid) {
+      sh.validComm += rowValidComm;
+    } else {
+      sh.failedRowCount += 1;
+      sh.lostEstimate += estComm;
+    }
 
     const od = r.orderDate instanceof Date ? r.orderDate : parseDateValue(r.orderDate);
     if (od && !isNaN(od.getTime())) {
@@ -616,6 +735,8 @@ export function buildAiContextPayload(records) {
 
   let avgSettlementDays = null;
   let medianSettlementDays = null;
+  let fastestSettlementDays = null;
+  let slowestSettlementDays = null;
   if (settleDaysArr.length > 0) {
     const sorted = [...settleDaysArr].sort((a, b) => a - b);
     const avg = sorted.reduce((s, v) => s + v, 0) / sorted.length;
@@ -623,9 +744,12 @@ export function buildAiContextPayload(records) {
     const med = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
     avgSettlementDays = Number(avg.toFixed(1));
     medianSettlementDays = Number(med.toFixed(1));
+    fastestSettlementDays = Number(sorted[0].toFixed(1));
+    slowestSettlementDays = Number(sorted[sorted.length - 1].toFixed(1));
   }
 
-  const topProductsByValidComm = Array.from(prodMap.values())
+  const allProducts = Array.from(prodMap.values());
+  const topProductsByValidComm = [...allProducts]
     .sort((a, b) => b.validComm - a.validComm)
     .slice(0, 8)
     .map((p) => ({
@@ -661,7 +785,8 @@ export function buildAiContextPayload(records) {
       contributionPct: totalValidPotential > 0 ? Number(((c.validComm / totalValidPotential) * 100).toFixed(1)) : 0,
     }));
 
-  const topShops = Array.from(shopMap.values())
+  const allShops = Array.from(shopMap.values());
+  const topShops = [...allShops]
     .sort((a, b) => b.validComm - a.validComm)
     .slice(0, 5)
     .map((s) => ({
@@ -670,6 +795,98 @@ export function buildAiContextPayload(records) {
       validComm: Math.round(s.validComm),
       failedRowCount: s.failedRowCount,
     }));
+
+  // Derived Metric 1: concentrationRisk (Top 1 Content ID & Top 1 Product share of totalValidPotential)
+  const top1Content = topContentIds[0] || null;
+  const top1ProductRaw = topProductsByValidComm[0] || null;
+  const top1ProductPct =
+    top1ProductRaw && totalValidPotential > 0
+      ? Number(((top1ProductRaw.validComm / totalValidPotential) * 100).toFixed(1))
+      : 0;
+  const concentrationRisk = {
+    top1ContentId: top1Content
+      ? {
+          contentId: top1Content.contentId,
+          validComm: top1Content.validComm,
+          contributionPct: top1Content.contributionPct,
+        }
+      : null,
+    top1Product: top1ProductRaw
+      ? {
+          name: top1ProductRaw.name,
+          shop: top1ProductRaw.shop,
+          validComm: top1ProductRaw.validComm,
+          contributionPct: top1ProductPct,
+        }
+      : null,
+    isHighContentDependency: Boolean(top1Content && top1Content.contributionPct >= 40),
+    isHighProductDependency: Boolean(top1ProductRaw && top1ProductPct >= 40),
+  };
+
+  // Derived Metric 2: efficiencyComparison (Highest comm/unit vs high-volume low comm/unit)
+  const validProductsWithUnits = allProducts
+    .filter((p) => p.validUnits > 0 && p.validComm > 0)
+    .map((p) => ({
+      name: p.name,
+      shop: p.shop,
+      validUnits: p.validUnits,
+      validComm: Math.round(p.validComm),
+      avgCommPerUnit: Math.round(p.validComm / p.validUnits),
+    }));
+  const overallAvgCommPerUnit = validUnitsTotal > 0 ? Math.round(totalValidPotential / validUnitsTotal) : 0;
+  const highestCommPerUnit = [...validProductsWithUnits]
+    .sort((a, b) => b.avgCommPerUnit - a.avgCommPerUnit || b.validComm - a.validComm)
+    .slice(0, 3);
+  const highVolumeLowMargin = [...validProductsWithUnits]
+    .filter((p) => p.avgCommPerUnit < overallAvgCommPerUnit || validProductsWithUnits.length <= 3)
+    .sort((a, b) => b.validUnits - a.validUnits || a.avgCommPerUnit - b.avgCommPerUnit)
+    .slice(0, 3);
+  const efficiencyComparison = {
+    overallAvgCommPerUnit,
+    highestCommPerUnit,
+    highVolumeLowMargin,
+  };
+
+  // Derived Metric 3: cancellationHotspots (min 3 transactions, highest ineligible/failed rate + lost estimate)
+  const productHotspots = allProducts
+    .filter((p) => p.rowCount >= 3 && p.failedRowCount > 0)
+    .map((p) => ({
+      name: p.name,
+      shop: p.shop,
+      totalTransactions: p.rowCount,
+      failedCount: p.failedRowCount,
+      ineligibleRatePct: Number(((p.failedRowCount / p.rowCount) * 100).toFixed(1)),
+      lostEstimate: Math.round(p.lostEstimate),
+    }))
+    .sort((a, b) => b.ineligibleRatePct - a.ineligibleRatePct || b.lostEstimate - a.lostEstimate)
+    .slice(0, 5);
+
+  const shopHotspots = allShops
+    .filter((s) => s.transactionCount >= 3 && s.failedRowCount > 0)
+    .map((s) => ({
+      shopName: s.shopName,
+      totalTransactions: s.transactionCount,
+      failedCount: s.failedRowCount,
+      ineligibleRatePct: Number(((s.failedRowCount / s.transactionCount) * 100).toFixed(1)),
+      lostEstimate: Math.round(s.lostEstimate),
+    }))
+    .sort((a, b) => b.ineligibleRatePct - a.ineligibleRatePct || b.lostEstimate - a.lostEstimate)
+    .slice(0, 5);
+
+  const cancellationHotspots = {
+    minTransactionsThreshold: 3,
+    products: productHotspots,
+    shops: shopHotspots,
+  };
+
+  // Derived Metric 4: cashflowWindow (avg, median, fastest, slowest settlement days for PAID)
+  const cashflowWindow = {
+    paidWithBothDatesCount: settleDaysArr.length,
+    avgDays: avgSettlementDays,
+    medianDays: medianSettlementDays,
+    fastestDays: fastestSettlementDays,
+    slowestDays: slowestSettlementDays,
+  };
 
   const topHours = hourStats
     .filter((h) => h.units > 0 || h.orders.size > 0)
@@ -731,6 +948,10 @@ export function buildAiContextPayload(records) {
       avgSettlementDays,
       medianSettlementDays,
     },
+    cashflowWindow,
+    concentrationRisk,
+    efficiencyComparison,
+    cancellationHotspots,
     topProductsByValidComm,
     topIneligibleLeakage,
     topContentIds,
@@ -749,14 +970,25 @@ export function buildAiContextPayload(records) {
 }
 
 function formatInlineSafeMarkdown(escapedLine) {
-  return escapedLine
-    .replace(/`([^`]+)`/g, '<code class="num px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[11px]">$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-[var(--text-ink)]">$1</strong>')
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+  const codeSpans = [];
+  const withPlaceholders = escapedLine.replace(/`([^`]+)`/g, (_, code) => {
+    const idx = codeSpans.push(code) - 1;
+    return `\u0000CODE${idx}\u0000`;
+  });
+
+  const formatted = withPlaceholders
+    .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong class="font-bold text-[var(--text-ink)]"><em>$1</em></strong>')
+    .replace(/\*\*([^*\n]+?)\*\*/g, '<strong class="font-bold text-[var(--text-ink)]">$1</strong>')
+    .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>');
+
+  return formatted.replace(
+    /\u0000CODE(\d+)\u0000/g,
+    (_, idx) => `<code class="num px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[11px]">${codeSpans[Number(idx)]}</code>`
+  );
 }
 
 /**
- * XSS-proof Markdown renderer: escapes all HTML first before applying safe heading/bold/list tags.
+ * XSS-proof Markdown renderer: escapes all HTML first before applying safe heading/bold/italic/hr/list tags.
  */
 export function renderSafeAiMarkdown(text) {
   const safe = escapeHtml(String(text || '')).replace(/\r\n?/g, '\n').trim();
@@ -776,6 +1008,12 @@ export function renderSafeAiMarkdown(text) {
     const line = rawLine.trim();
     if (!line) {
       closeList();
+      continue;
+    }
+
+    if (/^(?:---+|\*\*\*+)$/.test(line)) {
+      closeList();
+      out.push('<hr class="my-3 border-t border-[var(--border-hairline)] dark:border-white/10" />');
       continue;
     }
 
@@ -815,6 +1053,28 @@ export function renderSafeAiMarkdown(text) {
 
   closeList();
   return out.join('');
+}
+
+const AI_CONTINUE_PROMPT =
+  'Lanjutkan tepat dari kalimat terakhir yang terpotong tanpa mengulang bagian sebelumnya.';
+
+function renderMaxTokensNotice(source) {
+  return `
+    <div class="mt-3 pt-2.5 border-t border-[var(--border-hairline)] dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <span class="muted inline-flex items-center gap-1.5">
+        <i data-lucide="scissors" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>
+        <span>Jawaban terpotong karena batas panjang token model.</span>
+      </span>
+      <button
+        type="button"
+        class="ai-continue-btn btn-ghost px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"
+        data-continue-source="${escapeHtml(source)}"
+      >
+        <i data-lucide="corner-down-right" class="w-3 h-3"></i>
+        <span>Lanjutkan jawaban</span>
+      </button>
+    </div>
+  `;
 }
 
 export function formatGeminiError(status, apiMsg, model) {
@@ -864,38 +1124,174 @@ export function formatGeminiError(status, apiMsg, model) {
 }
 
 /**
- * Direct client-side BYOK REST call to Gemini API (Capacitor Android APK compatible, zero backend proxy).
+ * Pure SSE buffer parser that safely handles chunks split across `data: ` lines or JSON boundaries.
+ * Returns { events: Array<object>, remainder: string }.
  */
-export async function callGeminiApi({ apiKey, model, systemPrompt, contents, maxOutputTokens = 2048, temperature = 0.4 }) {
-  const cleanModel = sanitizeAiModelName(model);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const body = {
-    contents,
-    generationConfig: { temperature, maxOutputTokens },
+export function parseSseEvents(buffer, flush = false) {
+  const normalized = String(buffer || '').replace(/\r\n/g, '\n');
+  const blocks = normalized.split('\n\n');
+  const remainder = flush ? '' : blocks.pop() ?? '';
+  const events = [];
+
+  for (const block of blocks) {
+    const trimmedBlock = block.trim();
+    if (!trimmedBlock) continue;
+    const dataLines = [];
+    for (const line of trimmedBlock.split('\n')) {
+      if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (!dataLines.length) continue;
+    const payloadStr = dataLines.join('\n').trim();
+    if (!payloadStr || payloadStr === '[DONE]') continue;
+    try {
+      events.push(JSON.parse(payloadStr));
+    } catch (_) {
+      // If flushing and a single block still had multiple `data:` JSON lines separated by single newline
+      for (const dl of dataLines) {
+        const s = dl.trim();
+        if (!s || s === '[DONE]') continue;
+        try {
+          events.push(JSON.parse(s));
+        } catch (__) {}
+      }
+    }
+  }
+
+  return { events, remainder };
+}
+
+function createThrottledStreamRenderer(renderFn, minIntervalMs = 50) {
+  let rafId = null;
+  let timerId = null;
+  let lastRenderAt = 0;
+  let pending = false;
+
+  const invoke = () => {
+    rafId = null;
+    timerId = null;
+    pending = false;
+    lastRenderAt = performance.now();
+    renderFn();
   };
+
+  return {
+    schedule() {
+      pending = true;
+      if (rafId !== null || timerId !== null) return;
+      const elapsed = performance.now() - lastRenderAt;
+      const delay = Math.max(0, minIntervalMs - elapsed);
+      if (delay <= 4 && typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(invoke);
+      } else {
+        timerId = setTimeout(() => {
+          timerId = null;
+          if (typeof requestAnimationFrame === 'function') {
+            rafId = requestAnimationFrame(invoke);
+          } else {
+            invoke();
+          }
+        }, delay);
+      }
+    },
+    flush() {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      if (pending) {
+        pending = false;
+        lastRenderAt = performance.now();
+        renderFn();
+      }
+    },
+    cancel() {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      pending = false;
+    },
+  };
+}
+
+function buildGeminiRequestBody({ systemPrompt, contents, maxOutputTokens, temperature, thinkingBudget, cleanModel }) {
+  const generationConfig = { temperature, maxOutputTokens };
+  const includeThinking =
+    thinkingBudget !== null && thinkingBudget !== undefined && supportsThinkingBudget(cleanModel);
+  if (includeThinking) {
+    generationConfig.thinkingConfig = { thinkingBudget };
+  }
+  const body = { contents, generationConfig };
   if (systemPrompt) {
     body.systemInstruction = { parts: [{ text: systemPrompt }] };
   }
+  return { body, includeThinking };
+}
 
-  let resp;
-  try {
-    resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+/**
+ * Direct client-side BYOK REST call to Gemini API (non-streaming, used for fast Tes Koneksi).
+ */
+export async function callGeminiApi({
+  apiKey,
+  model,
+  systemPrompt,
+  contents,
+  maxOutputTokens = 8192,
+  temperature = 0.65,
+  thinkingBudget = null,
+  allowEmptyCandidateText = false,
+}) {
+  const cleanModel = sanitizeAiModelName(model);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const sendOnce = async (budget) => {
+    const { body, includeThinking } = buildGeminiRequestBody({
+      systemPrompt,
+      contents,
+      maxOutputTokens,
+      temperature,
+      thinkingBudget: budget,
+      cleanModel,
     });
-  } catch (netErr) {
-    const errInfo = formatGeminiError(0, netErr?.message || '', cleanModel);
-    const e = new Error(errInfo.text);
-    e.status = 0;
-    e.needsSettings = errInfo.needsSettings;
-    throw e;
-  }
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch (netErr) {
+      const errInfo = formatGeminiError(0, netErr?.message || '', cleanModel);
+      const e = new Error(errInfo.text);
+      e.status = 0;
+      e.needsSettings = errInfo.needsSettings;
+      throw e;
+    }
 
-  let json = null;
-  try {
-    json = await resp.json();
-  } catch (_) {}
+    let json = null;
+    try {
+      json = await resp.json();
+    } catch (_) {}
+
+    return { resp, json, includeThinking };
+  };
+
+  let { resp, json, includeThinking } = await sendOnce(thinkingBudget);
+
+  // Transparent 1x auto-fallback without thinkingConfig if model rejects it with HTTP 400
+  if (!resp.ok && resp.status === 400 && includeThinking) {
+    ({ resp, json } = await sendOnce(null));
+  }
 
   if (!resp.ok) {
     const apiMsg = json?.error?.message || resp.statusText || '';
@@ -906,15 +1302,173 @@ export async function callGeminiApi({ apiKey, model, systemPrompt, contents, max
     throw e;
   }
 
-  const parts = json?.candidates?.[0]?.content?.parts;
-  const text = Array.isArray(parts) ? parts.map((p) => p.text || '').join('').trim() : '';
-  if (!text) {
+  const candidate = json?.candidates?.[0];
+  const finishReason = String(candidate?.finishReason || '');
+  const parts = candidate?.content?.parts;
+  const text = Array.isArray(parts)
+    ? parts
+        .filter((p) => !p?.thought)
+        .map((p) => p?.text || '')
+        .join('')
+        .trim()
+    : '';
+  if (!text && !(allowEmptyCandidateText && candidate)) {
     const e = new Error('Gemini tidak mengembalikan teks jawaban. Coba ulangi beberapa saat lagi.');
     e.status = 200;
     e.needsSettings = false;
     throw e;
   }
-  return text;
+  return { text, finishReason };
+}
+
+/**
+ * Direct client-side BYOK SSE Streaming call to Gemini API (Capacitor Android APK compatible, zero backend proxy).
+ * Automatically retries 1x without thinkingConfig if HTTP 400 occurs.
+ */
+export async function callGeminiStreamApi({
+  apiKey,
+  model,
+  systemPrompt,
+  contents,
+  maxOutputTokens = 8192,
+  temperature = 0.65,
+  thinkingBudget = null,
+  signal,
+  onChunk,
+}) {
+  const cleanModel = sanitizeAiModelName(model);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+
+  const openStream = async (budget) => {
+    const { body, includeThinking } = buildGeminiRequestBody({
+      systemPrompt,
+      contents,
+      maxOutputTokens,
+      temperature,
+      thinkingBudget: budget,
+      cleanModel,
+    });
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        const abortErr = new Error('ABORTED');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      const errInfo = formatGeminiError(0, err?.message || '', cleanModel);
+      const e = new Error(errInfo.text);
+      e.status = 0;
+      e.needsSettings = errInfo.needsSettings;
+      throw e;
+    }
+    return { resp, includeThinking };
+  };
+
+  let { resp, includeThinking } = await openStream(thinkingBudget);
+
+  // Transparent 1x auto-fallback on HTTP 400 when thinkingConfig is unsupported by selected model
+  if (!resp.ok && resp.status === 400 && includeThinking) {
+    try {
+      await resp.text();
+    } catch (_) {}
+    ({ resp } = await openStream(null));
+  }
+
+  if (!resp.ok) {
+    let apiMsg = resp.statusText || '';
+    try {
+      const errJson = await resp.json();
+      apiMsg = errJson?.error?.message || apiMsg;
+    } catch (_) {}
+    const errInfo = formatGeminiError(resp.status, apiMsg, cleanModel);
+    const e = new Error(errInfo.text);
+    e.status = resp.status;
+    e.needsSettings = errInfo.needsSettings;
+    throw e;
+  }
+
+  let fullText = '';
+  let finishReason = '';
+
+  const processEvents = (events) => {
+    for (const ev of events) {
+      const candidate = ev?.candidates?.[0];
+      if (!candidate) continue;
+      if (candidate.finishReason) {
+        finishReason = String(candidate.finishReason);
+      }
+      const parts = candidate?.content?.parts;
+      if (Array.isArray(parts)) {
+        const delta = parts
+          .filter((p) => !p?.thought)
+          .map((p) => p?.text || '')
+          .join('');
+        if (delta) {
+          fullText += delta;
+          if (typeof onChunk === 'function') {
+            onChunk(fullText, delta, finishReason);
+          }
+        }
+      }
+    }
+  };
+
+  if (!resp.body || typeof resp.body.getReader !== 'function') {
+    const rawText = await resp.text();
+    const { events } = parseSseEvents(rawText, true);
+    processEvents(events);
+  } else {
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let sseBuffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          sseBuffer += decoder.decode();
+          const { events } = parseSseEvents(sseBuffer, true);
+          processEvents(events);
+          break;
+        }
+        sseBuffer += decoder.decode(value, { stream: true });
+        const { events, remainder } = parseSseEvents(sseBuffer, false);
+        sseBuffer = remainder;
+        if (events.length) {
+          processEvents(events);
+        }
+      }
+    } catch (readErr) {
+      if (readErr?.name === 'AbortError' || signal?.aborted) {
+        return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true };
+      }
+      throw readErr;
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch (_) {}
+    }
+  }
+
+  if (signal?.aborted) {
+    return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true };
+  }
+
+  const trimmed = fullText.trim();
+  if (!trimmed) {
+    const e = new Error('Gemini tidak mengembalikan teks jawaban. Coba ulangi beberapa saat lagi.');
+    e.status = 200;
+    e.needsSettings = false;
+    throw e;
+  }
+  return { text: trimmed, finishReason, aborted: false };
 }
 
 export async function testAiConnection() {
@@ -937,9 +1491,11 @@ export async function testAiConnection() {
     callGeminiApi({
       apiKey: form.apiKey,
       model: modelId,
-      contents: [{ role: 'user', parts: [{ text: 'Balas hanya satu kata: OK' }] }],
+      contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
       maxOutputTokens: 16,
       temperature: 0,
+      thinkingBudget: supportsThinkingBudget(modelId) ? 0 : null,
+      allowEmptyCandidateText: true,
     });
 
   try {
@@ -954,8 +1510,10 @@ export async function testAiConnection() {
       );
       try {
         const models = await fetchAvailableGeminiModels(form.apiKey);
-        // Pick top recommended flash variant (or first available)
-        const preferredFlash = models.find((m) => m.id.toLowerCase().includes('flash')) || models[0];
+        const preferredFlash =
+          models.find((m) => m.id.toLowerCase() === 'gemini-2.5-flash') ||
+          models.find((m) => m.id.toLowerCase().includes('flash')) ||
+          models[0];
         const fallbackModel = populateAiModelSelect(models, preferredFlash.id, {
           autoFallbackToFirst: true,
           fromCache: false,
@@ -994,15 +1552,20 @@ export function renderAiAdvisorUi() {
   const tsEl = document.getElementById('aiAuditTimestamp');
   const runBtn = document.getElementById('btnRunAiAudit');
   const runLbl = document.getElementById('btnRunAiAuditLabel');
+  const stopBtn = document.getElementById('btnStopAiAudit');
 
   if (!loadEl) return;
 
-  loadEl.classList.toggle('hidden', !state.aiLoading);
+  const hasResult = Boolean(state.aiAuditMarkdown);
+  // Hide initial loading bar once streamed text has started rendering
+  loadEl.classList.toggle('hidden', !state.aiLoading || hasResult);
+
   if (runBtn) runBtn.disabled = state.aiLoading;
+  if (stopBtn) stopBtn.classList.toggle('hidden', !state.aiLoading);
   if (runLbl) {
     runLbl.textContent = state.aiLoading
-      ? 'Menganalisa...'
-      : state.aiAuditMarkdown
+      ? 'Menulis...'
+      : hasResult
         ? 'Analisa Ulang'
         : 'Analisa Data dengan AI';
   }
@@ -1017,15 +1580,23 @@ export function renderAiAdvisorUi() {
     errEl.classList.remove('flex');
   }
 
-  const hasResult = Boolean(state.aiAuditMarkdown);
   emptyEl.classList.toggle('hidden', state.aiLoading || hasResult);
   resWrap.classList.toggle('hidden', !hasResult);
 
   if (hasResult) {
-    resEl.innerHTML = renderSafeAiMarkdown(state.aiAuditMarkdown);
+    const truncatedNotice =
+      !state.aiLoading && state.aiAuditFinishReason === 'MAX_TOKENS' ? renderMaxTokensNotice('audit') : '';
+    const stoppedNote =
+      !state.aiLoading && state.aiAuditFinishReason === 'ABORTED'
+        ? '<p class="mt-3 pt-2 border-t border-[var(--border-hairline)] text-[11px] muted italic">Generasi dihentikan sebelum selesai.</p>'
+        : '';
+    resEl.innerHTML = renderSafeAiMarkdown(state.aiAuditMarkdown) + truncatedNotice + stoppedNote;
     if (state.aiAuditMeta) {
       const toneLbl = state.aiAuditMeta.tone === 'profesional' ? 'Profesional' : 'Santai';
-      metaTxt.textContent = `Audit AI • ${state.aiAuditMeta.model} • Gaya ${toneLbl}`;
+      const modeLbl = state.aiAuditMeta.speedMode === 'deep' ? 'Mendalam' : 'Cepat & Tajam';
+      metaTxt.textContent = state.aiLoading
+        ? `Menulis real-time • ${state.aiAuditMeta.model} • ${modeLbl}...`
+        : `Audit AI • ${state.aiAuditMeta.model} • ${modeLbl} • ${toneLbl}`;
       tsEl.textContent = state.aiAuditMeta.timestamp;
     }
   } else {
@@ -1036,13 +1607,30 @@ export function renderAiAdvisorUi() {
   refreshIcons();
 }
 
-export async function runAiFullAudit() {
+export async function runAiFullAudit({ forceRefresh = false } = {}) {
   if (state.aiLoading) return;
   if (!state.hasData || !state.filteredRecords.length) {
     showToast('Tidak ada data terfilter untuk dianalisa AI.', 'error');
     return;
   }
+
   const cfg = loadAiConfig();
+  const filterSig = getAiFilterSignature();
+
+  // Memory cache hit: avoid redundant API calls when filters haven't changed unless user explicitly clicks Analisa Ulang
+  if (!forceRefresh && state.aiAuditCache && state.aiAuditCache[filterSig]) {
+    const cached = state.aiAuditCache[filterSig];
+    state.aiAuditMarkdown = cached.markdown;
+    state.aiAuditFinishReason = cached.finishReason || '';
+    state.aiAuditMeta = cached.meta;
+    state.aiAuditFilterSig = cached.filterSig;
+    state.aiError = '';
+    state.aiErrorNeedsSettings = false;
+    renderAiAdvisorUi();
+    showToast('Menampilkan hasil audit tersimpan untuk filter ini.', 'info');
+    return;
+  }
+
   if (!cfg.apiKey) {
     showToast('Set API Key Gemini terlebih dahulu di Pengaturan AI.', 'info');
     openAiSettingsModal();
@@ -1051,51 +1639,139 @@ export async function runAiFullAudit() {
 
   const payload = buildAiContextPayload(state.filteredRecords);
   const auditPrompt = [
-    'Lakukan AUDIT LENGKAP terhadap data ringkasan affiliate berikut (format JSON matang):',
-    '```json',
-    JSON.stringify(payload),
-    '```',
-    '',
-    'WAJIB susun jawaban dalam tepat 4 bagian ringkas menggunakan heading ###:',
-    '### 1. Ringkasan Kondisi & Arus Kas',
-    '(Bahaskan komisi sudah cair vs estimasi pending secara terpisah, rasio pencairan, serta estimasi waktu cair dari median/rata-rata hari settlement.)',
-    '### 2. Temuan Penting & Kebocoran Komisi',
-    '(Bongkar penyebab utama komisi hangus/ineligible/ditahan beserta produk/toko terbesarnya, deteksi risiko ketergantungan 1 konten jika contributionPct > 40%, dan soroti pesanan tidak langsung bila ada.)',
-    '### 3. Efisiensi Produk & Pola Pembeli',
-    '(Bandingkan produk margin/komisi per unit tinggi vs volume besar margin tipis, serta manfaatkan jam puncak & hari puncak checkout.)',
-    '### 4. 3 Langkah Konkret Minggu Ini',
-    '(Berikan tepat 3 poin aksi praktis yang spesifik menyebut nama produk, nama toko, atau ID konten dari data.)',
+    'Lakukan AUDIT LENGKAP terhadap data laporan affiliate yang sudah tersedia di system instruction.',
+    'Langsung mulai dari heading pertama tanpa salam pembuka dan tanpa kalimat penutup basa-basi.',
+    'Susun dalam TEPAT 4 bagian berikut yang padat, tajam, dan mudah dibaca di layar HP:',
+    '### 1. Kesehatan Komisi & Estimasi Arus Kas',
+    '- Bandingkan komisi sudah cair (`paidCommission`) vs estimasi pending (`processingEstimate` + `unpaidEstimate`) secara terpisah, beserta rasio cair/pending.',
+    '- Proyeksikan kapan dana pending berpotensi masuk memakai angka `cashflowWindow` (median, rata-rata, tercepat, terlama hari cair).',
+    '### 2. Kebocoran Komisi & Risiko Tersembunyi',
+    '- Bedah penyumbang terbesar komisi hangus/gagal (`cancellationHotspots` & `topIneligibleLeakage`) dengan sebut nama produk, toko, persentase gagal, dan nominal estimasi hangus.',
+    '- Analisa bahaya ketergantungan pada 1 video atau 1 produk dari `concentrationRisk`, serta soroti pesanan tidak langsung (`indirectStats`) jika ada.',
+    '### 3. Efisiensi Produk & Pola Jam Pembeli',
+    '- Bandingkan produk cuan per unit tinggi vs volume besar margin tipis menggunakan `efficiencyComparison`.',
+    '- Berikan rekomendasi jam tayang/upload spesifik berdasarkan jam puncak & hari puncak checkout (`timePatterns`).',
+    '### 4. Rencana Eksekusi Konkret Minggu Ini',
+    '- Tulis 3–4 langkah prioritas yang langsung bisa dipraktikkan kreator: sebut spesifik nama produk, nama toko, ID konten, jam posting, dan ide angle/hook konten konkret.',
   ].join('\n');
+
+  const controller = new AbortController();
+  activeAuditAbortController = controller;
 
   state.aiLoading = true;
   state.aiError = '';
   state.aiErrorNeedsSettings = false;
+  state.aiAuditMarkdown = '';
+  state.aiAuditFinishReason = '';
+  state.aiAuditMeta = {
+    model: cfg.model,
+    tone: cfg.tone,
+    speedMode: cfg.speedMode,
+    timestamp: formatDateTimeDisplay(new Date()),
+  };
+
   const loadSub = document.getElementById('aiLoadingSubtext');
-  if (loadSub) loadSub.textContent = `Memproses ${formatNum(payload.meta.rowCount)} baris teragregasi via ${cfg.model}...`;
+  const modeLbl = cfg.speedMode === 'deep' ? 'Analisa Mendalam' : 'Cepat & Tajam';
+  if (loadSub) {
+    loadSub.textContent = `Streaming ${formatNum(payload.meta.rowCount)} baris teragregasi via ${cfg.model} (${modeLbl})...`;
+  }
   renderAiAdvisorUi();
 
+  const resEl = document.getElementById('aiAuditResult');
+  const resWrap = document.getElementById('aiAuditResultWrap');
+  const loadEl = document.getElementById('aiAuditLoading');
+  const emptyEl = document.getElementById('aiAuditEmpty');
+  const metaTxt = document.getElementById('aiAuditMetaText');
+
+  let userScrolledUp = false;
+  let lastWindowY = typeof window !== 'undefined' ? window.scrollY : 0;
+  const onUserScroll = () => {
+    const curY = window.scrollY;
+    if (curY < lastWindowY - 8) userScrolledUp = true;
+    lastWindowY = curY;
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('scroll', onUserScroll, { passive: true });
+  }
+
+  let firstChunkShown = false;
+  const streamRenderer = createThrottledStreamRenderer(() => {
+    if (!resEl) return;
+    if (!firstChunkShown) {
+      firstChunkShown = true;
+      if (loadEl) loadEl.classList.add('hidden');
+      if (emptyEl) emptyEl.classList.add('hidden');
+      if (resWrap) resWrap.classList.remove('hidden');
+      if (metaTxt) metaTxt.textContent = `Menulis real-time • ${cfg.model} • ${modeLbl}...`;
+    }
+    resEl.innerHTML = renderSafeAiMarkdown(state.aiAuditMarkdown);
+    if (!userScrolledUp && typeof window !== 'undefined') {
+      const rect = resEl.getBoundingClientRect();
+      const overflow = rect.bottom - window.innerHeight + 36;
+      if (overflow > 0 && overflow < 260) {
+        window.scrollBy({ top: overflow, behavior: 'auto' });
+        lastWindowY = window.scrollY;
+      }
+    }
+  }, 50);
+
   try {
-    const reply = await callGeminiApi({
+    const thinkingBudget = resolveThinkingBudget(cfg.model, cfg.speedMode, 'audit');
+    const reply = await callGeminiStreamApi({
       apiKey: cfg.apiKey,
       model: cfg.model,
-      systemPrompt: buildAiSystemPrompt(cfg.tone),
+      systemPrompt: buildAiSystemPromptWithData(cfg.tone, payload),
       contents: [{ role: 'user', parts: [{ text: auditPrompt }] }],
-      maxOutputTokens: 2048,
-      temperature: 0.4,
+      maxOutputTokens: 8192,
+      temperature: 0.65,
+      thinkingBudget,
+      signal: controller.signal,
+      onChunk: (accumulatedText) => {
+        state.aiAuditMarkdown = accumulatedText;
+        streamRenderer.schedule();
+      },
     });
-    state.aiAuditMarkdown = reply;
-    state.aiAuditFilterSig = getAiFilterSignature();
+
+    streamRenderer.flush();
+    state.aiAuditMarkdown = reply.text;
+    state.aiAuditFinishReason = reply.finishReason || '';
+    state.aiAuditFilterSig = filterSig;
     state.aiAuditMeta = {
       model: cfg.model,
       tone: cfg.tone,
+      speedMode: cfg.speedMode,
       timestamp: formatDateTimeDisplay(new Date()),
     };
-    showToast('Audit AI selesai!', 'success');
+
+    if (!reply.aborted && reply.text) {
+      if (!state.aiAuditCache) state.aiAuditCache = {};
+      state.aiAuditCache[filterSig] = {
+        markdown: reply.text,
+        finishReason: state.aiAuditFinishReason,
+        meta: state.aiAuditMeta,
+        filterSig,
+      };
+      showToast('Audit AI selesai!', 'success');
+    } else if (reply.aborted) {
+      showToast('Generasi audit AI dihentikan.', 'info');
+    }
   } catch (err) {
-    state.aiError = err.message || 'Gagal menjalankan audit AI.';
-    state.aiErrorNeedsSettings = Boolean(err.needsSettings);
-    showToast(state.aiError, 'error');
+    streamRenderer.cancel();
+    if (err?.name === 'AbortError') {
+      state.aiAuditFinishReason = state.aiAuditMarkdown ? 'ABORTED' : '';
+      showToast('Generasi audit AI dihentikan.', 'info');
+    } else {
+      state.aiError = err.message || 'Gagal menjalankan audit AI.';
+      state.aiErrorNeedsSettings = Boolean(err.needsSettings);
+      showToast(state.aiError, 'error');
+    }
   } finally {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('scroll', onUserScroll);
+    }
+    if (activeAuditAbortController === controller) {
+      activeAuditAbortController = null;
+    }
     state.aiLoading = false;
     renderAiAdvisorUi();
   }
@@ -1104,10 +1780,17 @@ export async function runAiFullAudit() {
 export function renderAiChatUi() {
   const box = document.getElementById('aiChatMessages');
   const sendBtn = document.getElementById('btnSendAiChat');
+  const stopBtn = document.getElementById('btnStopAiChat');
   const inp = document.getElementById('aiChatInput');
   if (!box) return;
 
-  if (sendBtn) sendBtn.disabled = state.aiChatLoading;
+  if (sendBtn) {
+    sendBtn.disabled = state.aiChatLoading;
+    sendBtn.classList.toggle('hidden', state.aiChatLoading);
+  }
+  if (stopBtn) {
+    stopBtn.classList.toggle('hidden', !state.aiChatLoading);
+  }
   if (inp) inp.disabled = state.aiChatLoading;
 
   if (!state.aiChatHistory.length && !state.aiChatLoading) {
@@ -1128,6 +1811,34 @@ export function renderAiChatUi() {
         </div>
       `;
     }
+
+    if (msg.streaming) {
+      const inner = msg.text
+        ? renderSafeAiMarkdown(msg.text)
+        : `<div class="flex items-center gap-2.5 py-0.5">
+             <span class="w-4 h-4 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 spin-ring shrink-0"></span>
+             <span class="muted font-medium">AI sedang membedah data &amp; menulis jawaban...</span>
+           </div>`;
+      return `
+        <div class="flex justify-start">
+          <div class="max-w-[92%] sm:max-w-[85%] px-4 py-3 rounded-2xl rounded-bl-md card text-xs sm:text-sm">
+            <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              <i data-lucide="sparkles" class="w-3 h-3"></i>
+              <span>AI Advisor</span>
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span class="muted font-normal num ml-auto">${escapeHtml(msg.time || '')}</span>
+            </div>
+            <div id="aiChatStreamingBody" class="ai-markdown-body">${inner}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const truncatedNotice = msg.finishReason === 'MAX_TOKENS' ? renderMaxTokensNotice('chat') : '';
+    const abortedNote =
+      msg.finishReason === 'ABORTED'
+        ? '<p class="mt-2 pt-1.5 border-t border-[var(--border-hairline)] text-[11px] muted italic">Jawaban dihentikan.</p>'
+        : '';
     return `
       <div class="flex justify-start">
         <div class="max-w-[92%] sm:max-w-[85%] px-4 py-3 rounded-2xl rounded-bl-md card text-xs sm:text-sm">
@@ -1137,28 +1848,22 @@ export function renderAiChatUi() {
             <span class="muted font-normal num ml-auto">${escapeHtml(msg.time || '')}</span>
           </div>
           <div class="ai-markdown-body">${renderSafeAiMarkdown(msg.text)}</div>
+          ${truncatedNotice}
+          ${abortedNote}
         </div>
       </div>
     `;
   });
 
-  if (state.aiChatLoading) {
-    bubbles.push(`
-      <div class="flex justify-start">
-        <div class="px-4 py-3 rounded-2xl rounded-bl-md card text-xs flex items-center gap-2.5">
-          <span class="w-4 h-4 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 spin-ring shrink-0"></span>
-          <span class="muted font-medium">AI sedang menyiapkan jawaban berbasis data aktif...</span>
-        </div>
-      </div>
-    `);
-  }
-
+  const wasNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 64 || state.aiChatHistory.length <= 2;
   box.innerHTML = bubbles.join('');
-  box.scrollTop = box.scrollHeight;
+  if (wasNearBottom) {
+    box.scrollTop = box.scrollHeight;
+  }
   refreshIcons();
 }
 
-export async function sendAiChatMessage(promptText) {
+export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) {
   const question = String(promptText || '').trim();
   if (!question || state.aiChatLoading) return;
   if (!state.hasData || !state.filteredRecords.length) {
@@ -1178,30 +1883,42 @@ export async function sendAiChatMessage(promptText) {
   };
   const nowTime = nowStamp();
 
-  const recentHistory = state.aiChatHistory.slice(-12);
+  const recentHistory = state.aiChatHistory.filter((m) => !m.streaming && m.text).slice(-12);
   const payload = buildAiContextPayload(state.filteredRecords);
 
+  const streamingMsg = {
+    role: 'model',
+    text: '',
+    time: nowTime,
+    finishReason: '',
+    streaming: true,
+  };
+
   state.aiChatHistory.push({ role: 'user', text: question, time: nowTime });
+  state.aiChatHistory.push(streamingMsg);
   state.aiChatLoading = true;
   renderAiChatUi();
 
+  // Force scroll to bottom right when user sends a new question
+  const chatBox = document.getElementById('aiChatMessages');
+  if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+
+  const auditTurns = auditContext
+    ? [
+        {
+          role: 'user',
+          parts: [{ text: 'Lakukan audit lengkap performa affiliate berdasarkan data JSON di system instruction.' }],
+        },
+        {
+          role: 'model',
+          parts: [{ text: auditContext }],
+        },
+      ]
+    : [];
+
+  // Data payload lives once in systemInstruction (minified) instead of repeating in chat turns
   const contents = [
-    {
-      role: 'user',
-      parts: [
-        {
-          text: `Berikut adalah data agregasi laporan affiliate terbaru (filter aktif saat ini). Gunakan HANYA data JSON ini sebagai sumber fakta untuk seluruh percakapan:\n\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``,
-        },
-      ],
-    },
-    {
-      role: 'model',
-      parts: [
-        {
-          text: 'Siap, saya sudah memahami ringkasan data affiliate terfilter tersebut dan akan menjawab secara akurat berdasarkan angka di dalam JSON.',
-        },
-      ],
-    },
+    ...auditTurns,
     ...recentHistory.map((m) => ({
       role: m.role === 'user' ? 'user' : 'model',
       parts: [{ text: m.text }],
@@ -1212,25 +1929,70 @@ export async function sendAiChatMessage(promptText) {
     },
   ];
 
+  const controller = new AbortController();
+  activeChatAbortController = controller;
+
+  const streamRenderer = createThrottledStreamRenderer(() => {
+    const box = document.getElementById('aiChatMessages');
+    const bodyEl = document.getElementById('aiChatStreamingBody');
+    if (!box || !bodyEl) return;
+    const isNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+    bodyEl.innerHTML = renderSafeAiMarkdown(streamingMsg.text);
+    if (isNearBottom) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }, 50);
+
   try {
-    const reply = await callGeminiApi({
+    const thinkingBudget = resolveThinkingBudget(cfg.model, cfg.speedMode, 'chat');
+    const reply = await callGeminiStreamApi({
       apiKey: cfg.apiKey,
       model: cfg.model,
-      systemPrompt: buildAiSystemPrompt(cfg.tone),
+      systemPrompt: buildAiSystemPromptWithData(cfg.tone, payload),
       contents,
-      maxOutputTokens: 1536,
-      temperature: 0.4,
+      maxOutputTokens: 8192,
+      temperature: 0.65,
+      thinkingBudget,
+      signal: controller.signal,
+      onChunk: (accumulatedText) => {
+        streamingMsg.text = accumulatedText;
+        streamRenderer.schedule();
+      },
     });
-    state.aiChatHistory.push({ role: 'model', text: reply, time: nowStamp() });
+
+    streamRenderer.flush();
+    streamingMsg.streaming = false;
+    streamingMsg.time = nowStamp();
+    streamingMsg.text = reply.text;
+    streamingMsg.finishReason = reply.finishReason || '';
+
+    if (reply.aborted) {
+      if (!streamingMsg.text) {
+        const idx = state.aiChatHistory.indexOf(streamingMsg);
+        if (idx !== -1) state.aiChatHistory.splice(idx, 1);
+      }
+      showToast('Jawaban AI dihentikan.', 'info');
+    }
   } catch (err) {
-    const errMsg = err.message || 'Gagal mendapatkan jawaban dari Gemini API.';
-    state.aiChatHistory.push({
-      role: 'model',
-      text: `**Kendala Koneksi AI:** ${errMsg}`,
-      time: nowTime,
-    });
-    showToast(errMsg, 'error');
+    streamRenderer.cancel();
+    streamingMsg.streaming = false;
+    if (err?.name === 'AbortError') {
+      streamingMsg.finishReason = 'ABORTED';
+      if (!streamingMsg.text) {
+        const idx = state.aiChatHistory.indexOf(streamingMsg);
+        if (idx !== -1) state.aiChatHistory.splice(idx, 1);
+      }
+      showToast('Jawaban AI dihentikan.', 'info');
+    } else {
+      const errMsg = err.message || 'Gagal mendapatkan jawaban dari Gemini API.';
+      streamingMsg.text = `**Kendala Koneksi AI:** ${errMsg}`;
+      streamingMsg.finishReason = '';
+      showToast(errMsg, 'error');
+    }
   } finally {
+    if (activeChatAbortController === controller) {
+      activeChatAbortController = null;
+    }
     state.aiChatLoading = false;
     renderAiChatUi();
   }
@@ -1264,15 +2026,53 @@ export function bindAiEvents() {
     if (wrap) wrap.classList.toggle('hidden', e.target.value !== '__custom__');
   });
 
+  document.getElementById('aiSpeedModeQuickToggle')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.ai-speed-toggle-btn');
+    if (!btn) return;
+    const nextMode = btn.dataset.speedMode === 'deep' ? 'deep' : 'balanced';
+    const cfg = loadAiConfig();
+    if (cfg.speedMode === nextMode) return;
+    saveAiConfig({ ...cfg, speedMode: nextMode });
+    updateAiConnectionUi();
+    showToast(
+      nextMode === 'deep'
+        ? 'Mode Analisa Mendalam aktif (thinking penuh).'
+        : 'Mode Cepat & Tajam aktif (thinking seimbang).',
+      'info'
+    );
+  });
+
   document.getElementById('btnRefreshAiModels')?.addEventListener('click', handleRefreshAiModels);
   document.getElementById('btnTestAiConn')?.addEventListener('click', testAiConnection);
   document.getElementById('btnSaveAiConfig')?.addEventListener('click', handleSaveAiConfig);
   document.getElementById('btnClearAiKey')?.addEventListener('click', handleClearAiKey);
 
-  document.getElementById('btnRunAiAudit')?.addEventListener('click', runAiFullAudit);
-  document.getElementById('btnRerunAiFromBadge')?.addEventListener('click', runAiFullAudit);
+  document.getElementById('btnRunAiAudit')?.addEventListener('click', () => {
+    const isAlreadyAuditedForCurrentFilter =
+      Boolean(state.aiAuditMarkdown) && state.aiAuditFilterSig === getAiFilterSignature();
+    runAiFullAudit({ forceRefresh: isAlreadyAuditedForCurrentFilter });
+  });
+  document.getElementById('btnRerunAiFromBadge')?.addEventListener('click', () => {
+    runAiFullAudit({ forceRefresh: true });
+  });
+  document.getElementById('btnStopAiAudit')?.addEventListener('click', () => {
+    if (activeAuditAbortController) {
+      activeAuditAbortController.abort();
+    }
+  });
+  document.getElementById('btnStopAiChat')?.addEventListener('click', () => {
+    if (activeChatAbortController) {
+      activeChatAbortController.abort();
+    }
+  });
+
   document.getElementById('btnResetAiChat')?.addEventListener('click', () => {
+    if (activeChatAbortController) {
+      activeChatAbortController.abort();
+      activeChatAbortController = null;
+    }
     state.aiChatHistory = [];
+    state.aiChatLoading = false;
     renderAiChatUi();
     showToast('Riwayat chat AI telah direset.', 'info');
   });
@@ -1292,4 +2092,16 @@ export function bindAiEvents() {
     inp.value = '';
     sendAiChatMessage(q);
   });
+
+  const handleContinueTruncated = (e) => {
+    const btn = e.target.closest('.ai-continue-btn');
+    if (!btn || state.aiChatLoading) return;
+    const source = btn.dataset.continueSource || 'chat';
+    sendAiChatMessage(AI_CONTINUE_PROMPT, {
+      auditContext: source === 'audit' ? state.aiAuditMarkdown : '',
+    });
+    document.getElementById('aiChatMessages')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  document.getElementById('aiAuditResult')?.addEventListener('click', handleContinueTruncated);
+  document.getElementById('aiChatMessages')?.addEventListener('click', handleContinueTruncated);
 }

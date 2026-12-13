@@ -37,8 +37,10 @@ export const state = {
   radarFilter: 'ALL',
   clockInterval: null,
   aiAuditMarkdown: '',
+  aiAuditFinishReason: '',
   aiAuditMeta: null,
   aiAuditFilterSig: '',
+  aiAuditCache: {},
   aiChatHistory: [],
   aiLoading: false,
   aiChatLoading: false,
@@ -48,8 +50,10 @@ export const state = {
 
 export function resetAiStateData() {
   state.aiAuditMarkdown = '';
+  state.aiAuditFinishReason = '';
   state.aiAuditMeta = null;
   state.aiAuditFilterSig = '';
+  state.aiAuditCache = {};
   state.aiChatHistory = [];
   state.aiLoading = false;
   state.aiChatLoading = false;
