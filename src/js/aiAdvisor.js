@@ -55,9 +55,40 @@ export function resolveThinkingBudget(modelId, speedMode, taskType) {
   return taskType === 'chat' ? 512 : 1024;
 }
 
-export function loadAiConfig() {
+const EMBEDDED_KEY = (
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_GEMINI_API_KEY || ''
+    : ''
+).trim();
+
+const DEFAULT_FIRST_CHUNK_TIMEOUT_MS = 12000;
+const MODELS_FETCH_TIMEOUT_MS = 6000;
+const DEFAULT_BACKUP_MODELS = [
+  { id: 'gemini-2.5-flash-lite', displayName: 'Gemini 2.5 Flash Lite' },
+  { id: 'gemini-2.0-flash', displayName: 'Gemini 2.0 Flash' },
+  { id: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' },
+];
+
+export function getEmbeddedApiKey() {
+  return EMBEDDED_KEY;
+}
+
+export function resolveEffectiveApiKey(customApiKey, embeddedKey = EMBEDDED_KEY) {
+  const custom = typeof customApiKey === 'string' ? customApiKey.trim() : '';
+  const embedded = typeof embeddedKey === 'string' ? embeddedKey.trim() : '';
+  if (custom) {
+    return { apiKey: custom, customApiKey: custom, keySource: 'custom', hasEmbeddedKey: Boolean(embedded) };
+  }
+  if (embedded) {
+    return { apiKey: embedded, customApiKey: '', keySource: 'embedded', hasEmbeddedKey: true };
+  }
+  return { apiKey: '', customApiKey: '', keySource: 'none', hasEmbeddedKey: false };
+}
+
+export function loadAiConfig(embeddedKey = EMBEDDED_KEY) {
+  const baseKey = resolveEffectiveApiKey('', embeddedKey);
   const fallback = {
-    apiKey: '',
+    ...baseKey,
     model: AI_DEFAULT_MODEL,
     tone: 'santai',
     speedMode: 'balanced',
@@ -66,8 +97,9 @@ export function loadAiConfig() {
     const raw = localStorage.getItem(STORAGE_AI_CONFIG_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
+    const keyInfo = resolveEffectiveApiKey(parsed.apiKey, embeddedKey);
     return {
-      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
+      ...keyInfo,
       model: sanitizeAiModelName(parsed.model),
       tone: parsed.tone === 'profesional' ? 'profesional' : 'santai',
       speedMode: parsed.speedMode === 'deep' ? 'deep' : 'balanced',
@@ -78,8 +110,10 @@ export function loadAiConfig() {
 }
 
 export function saveAiConfig(cfg) {
+  // Never persist EMBEDDED_KEY into localStorage; only store custom user-provided keys.
+  const rawCustomKey = cfg.customApiKey !== undefined ? cfg.customApiKey : cfg.apiKey;
   const payload = {
-    apiKey: String(cfg.apiKey || '').trim(),
+    apiKey: String(rawCustomKey || '').trim(),
     model: sanitizeAiModelName(cfg.model),
     tone: cfg.tone === 'profesional' ? 'profesional' : 'santai',
     speedMode: cfg.speedMode === 'deep' ? 'deep' : 'balanced',
@@ -91,7 +125,8 @@ export function saveAiConfig(cfg) {
 }
 
 function getAiFormConfig() {
-  const apiKey = (document.getElementById('aiApiKeyInput')?.value || '').trim();
+  const customApiKey = (document.getElementById('aiApiKeyInput')?.value || '').trim();
+  const keyInfo = resolveEffectiveApiKey(customApiKey);
   const selVal = document.getElementById('aiModelSelect')?.value || AI_DEFAULT_MODEL;
   const customVal = (document.getElementById('aiCustomModelInput')?.value || '').trim();
   const model = selVal === '__custom__' ? sanitizeAiModelName(customVal) : sanitizeAiModelName(selVal);
@@ -99,7 +134,16 @@ function getAiFormConfig() {
   const tone = toneEl && toneEl.value === 'profesional' ? 'profesional' : 'santai';
   const speedEl = document.querySelector('input[name="aiSpeedMode"]:checked');
   const speedMode = speedEl && speedEl.value === 'deep' ? 'deep' : 'balanced';
-  return { apiKey, model, tone, speedMode, isCustomEmpty: selVal === '__custom__' && !customVal };
+  return {
+    apiKey: keyInfo.apiKey,
+    customApiKey: keyInfo.customApiKey,
+    keySource: keyInfo.keySource,
+    hasEmbeddedKey: keyInfo.hasEmbeddedKey,
+    model,
+    tone,
+    speedMode,
+    isCustomEmpty: selVal === '__custom__' && !customVal,
+  };
 }
 
 function setAiTestStatus(msg, variant) {
@@ -270,20 +314,21 @@ export function pickBackupModels(models, excludeModel, maxCount = 2) {
     return id && id !== excluded && !isSpecialized(id);
   });
 
+  // Prioritize fast flash-lite variants first, then other flash variants, then pro/general
   const buckets = [
-    (m) => {
-      const l = m.id.toLowerCase();
-      return l.includes('flash') && !l.includes('lite') && !isExperimental(l);
-    },
     (m) => {
       const l = m.id.toLowerCase();
       return l.includes('flash-lite') && !isExperimental(l);
     },
     (m) => {
       const l = m.id.toLowerCase();
-      return l.includes('flash') && !l.includes('lite');
+      return l.includes('flash') && !l.includes('lite') && !isExperimental(l);
     },
     (m) => m.id.toLowerCase().includes('flash-lite'),
+    (m) => {
+      const l = m.id.toLowerCase();
+      return l.includes('flash') && !l.includes('lite');
+    },
     (m) => {
       const l = m.id.toLowerCase();
       return l.includes('pro') && !isExperimental(l);
@@ -399,7 +444,7 @@ export function populateAiModelSelect(models, preferredModel, { autoFallbackToFi
 /**
  * Direct client-side REST fetch of available Gemini models for the user's BYOK API key.
  */
-export async function fetchAvailableGeminiModels(apiKey) {
+export async function fetchAvailableGeminiModels(apiKey, { timeoutMs = MODELS_FETCH_TIMEOUT_MS, signal } = {}) {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey) {
     const e = new Error('Masukkan Gemini API Key terlebih dahulu untuk memuat daftar model.');
@@ -409,15 +454,30 @@ export async function fetchAvailableGeminiModels(apiKey) {
   }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
+  const attemptCtrl = createAttemptController(signal, timeoutMs);
   let resp;
   try {
-    resp = await fetch(url, { method: 'GET' });
+    resp = await fetch(url, { method: 'GET', signal: attemptCtrl.signal });
   } catch (netErr) {
+    if (signal?.aborted) {
+      const abortErr = new Error('ABORTED');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    if (attemptCtrl.isTimedOut()) {
+      const e = new Error(`Timeout (${Math.round(timeoutMs / 1000)} detik) saat memuat daftar model Gemini.`);
+      e.status = 408;
+      e.timedOut = true;
+      e.needsSettings = false;
+      throw e;
+    }
     const errInfo = formatGeminiError(0, netErr?.message || '', 'models');
     const e = new Error(errInfo.text);
     e.status = 0;
     e.needsSettings = errInfo.needsSettings;
     throw e;
+  } finally {
+    attemptCtrl.cleanup();
   }
 
   const rawText = await resp.text().catch(() => '');
@@ -448,8 +508,8 @@ export async function fetchAvailableGeminiModels(apiKey) {
 }
 
 export async function handleRefreshAiModels() {
-  const apiKey = (document.getElementById('aiApiKeyInput')?.value || '').trim();
-  if (!apiKey) {
+  const form = getAiFormConfig();
+  if (!form.apiKey) {
     setAiTestStatus('Masukkan Gemini API Key terlebih dahulu sebelum memuat daftar model.', 'error');
     return;
   }
@@ -457,15 +517,20 @@ export async function handleRefreshAiModels() {
   const btn = document.getElementById('btnRefreshAiModels');
   const lbl = document.getElementById('btnRefreshAiModelsLabel');
   const icon = document.getElementById('btnRefreshAiModelsIcon');
-  const prevModel = getAiFormConfig().model;
+  const prevModel = form.model;
 
   if (btn) btn.disabled = true;
   if (lbl) lbl.textContent = 'Memuat...';
   if (icon) icon.classList.add('spin-ring');
-  setAiTestStatus('Mengambil daftar model Gemini yang aktif untuk API key kamu...', 'info');
+  setAiTestStatus(
+    form.keySource === 'embedded'
+      ? 'Mengambil daftar model Gemini menggunakan API Key bawaan APK...'
+      : 'Mengambil daftar model Gemini yang aktif untuk API key kamu...',
+    'info'
+  );
 
   try {
-    const models = await fetchAvailableGeminiModels(apiKey);
+    const models = await fetchAvailableGeminiModels(form.apiKey);
     const chosen = populateAiModelSelect(models, prevModel, { autoFallbackToFirst: true, fromCache: false });
     const switchedNote = chosen !== prevModel ? ` Otomatis dipilih: ${chosen}.` : '';
     setAiTestStatus(`Berhasil memuat ${models.length} model Gemini.${switchedNote}`, 'success');
@@ -486,8 +551,11 @@ export function openAiSettingsModal() {
   const visBtn = document.getElementById('btnToggleAiKeyVis');
 
   if (keyInp) {
-    keyInp.value = cfg.apiKey;
+    keyInp.value = cfg.customApiKey;
     keyInp.type = 'password';
+    keyInp.placeholder = cfg.hasEmbeddedKey
+      ? 'Kosongkan untuk pakai API Key bawaan APK (atau isi key pribadi)'
+      : 'AIzaSy...';
   }
   if (visBtn) {
     visBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
@@ -503,7 +571,14 @@ export function openAiSettingsModal() {
     r.checked = r.value === cfg.speedMode;
   });
 
-  setAiTestStatus('', '');
+  if (cfg.keySource === 'embedded') {
+    setAiTestStatus(
+      'AI Siap (Bawaan APK). Kamu tidak perlu mengisi API Key, namun tetap bisa memasukkan key pribadi di atas jika ingin menimpanya.',
+      'info'
+    );
+  } else {
+    setAiTestStatus('', '');
+  }
   toggleModal('aiSettingsModal', true);
   refreshIcons();
 }
@@ -518,8 +593,8 @@ function syncSpeedModeQuickToggleUi(speedMode) {
   });
 }
 
-export function updateAiConnectionUi() {
-  const cfg = loadAiConfig();
+export function updateAiConnectionUi(embeddedKey = EMBEDDED_KEY) {
+  const cfg = loadAiConfig(embeddedKey);
   const hasKey = Boolean(cfg.apiKey);
 
   const hDot = document.getElementById('aiHeaderDot');
@@ -536,7 +611,8 @@ export function updateAiConnectionUi() {
         'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:opacity-85 transition';
       dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
       const modeLbl = cfg.speedMode === 'deep' ? 'Mendalam' : 'Cepat & Tajam';
-      label.textContent = `AI Siap • ${cfg.model} • ${modeLbl}`;
+      const readyPrefix = cfg.keySource === 'embedded' ? 'AI Siap (Bawaan APK)' : 'AI Siap';
+      label.textContent = `${readyPrefix} • ${cfg.model} • ${modeLbl}`;
     } else {
       badge.className =
         'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:opacity-85 transition';
@@ -559,9 +635,11 @@ export function handleSaveAiConfig() {
   toggleModal('aiSettingsModal', false);
   const modeText = form.speedMode === 'deep' ? 'Analisa Mendalam' : 'Cepat & Tajam';
   showToast(
-    form.apiKey
+    form.keySource === 'custom'
       ? `Pengaturan AI disimpan (${form.model} • ${modeText}).`
-      : 'Preferensi AI disimpan (API key belum diisi).',
+      : form.keySource === 'embedded'
+        ? `Pengaturan AI disimpan — AI Siap (Bawaan APK) • ${form.model} • ${modeText}.`
+        : 'Preferensi AI disimpan (API key belum diisi).',
     'success'
   );
 }
@@ -575,6 +653,9 @@ export function handleClearAiKey() {
   if (keyInp) {
     keyInp.value = '';
     keyInp.type = 'password';
+    keyInp.placeholder = EMBEDDED_KEY
+      ? 'Kosongkan untuk pakai API Key bawaan APK (atau isi key pribadi)'
+      : 'AIzaSy...';
   }
   const visBtn = document.getElementById('btnToggleAiKeyVis');
   if (visBtn) visBtn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
@@ -585,10 +666,20 @@ export function handleClearAiKey() {
   document.querySelectorAll('input[name="aiSpeedMode"]').forEach((r) => {
     r.checked = r.value === 'balanced';
   });
-  setAiTestStatus('API Key berhasil dihapus dari perangkat ini.', 'info');
+  setAiTestStatus(
+    EMBEDDED_KEY
+      ? 'Custom API Key dihapus. Kembali menggunakan API Key bawaan APK.'
+      : 'API Key berhasil dihapus dari perangkat ini.',
+    'info'
+  );
   updateAiConnectionUi();
   refreshIcons();
-  showToast('API Key Gemini telah dihapus dari penyimpanan lokal.', 'info');
+  showToast(
+    EMBEDDED_KEY
+      ? 'Custom API Key dihapus; AI kembali memakai key bawaan APK.'
+      : 'API Key Gemini telah dihapus dari penyimpanan lokal.',
+    'info'
+  );
 }
 
 export function getAiFilterSignature() {
@@ -1588,6 +1679,57 @@ async function recoverModelAfter404(apiKey) {
   return { models, recoveredModel: bestModel };
 }
 
+function createAttemptController(parentSignal, timeoutMs = DEFAULT_FIRST_CHUNK_TIMEOUT_MS) {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timerId = null;
+
+  const onParentAbort = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    controller.abort();
+  };
+
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      controller.abort();
+    } else {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+  }
+
+  if (timeoutMs > 0 && !controller.signal.aborted) {
+    timerId = setTimeout(() => {
+      timerId = null;
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
+  const clearTimer = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const cleanup = () => {
+    clearTimer();
+    if (parentSignal) {
+      parentSignal.removeEventListener('abort', onParentAbort);
+    }
+  };
+
+  return {
+    signal: controller.signal,
+    isTimedOut: () => timedOut,
+    clearTimer,
+    cleanup,
+  };
+}
+
 /**
  * Direct client-side BYOK REST call to Gemini API (non-streaming, used for Tes Koneksi & fallback).
  */
@@ -1599,6 +1741,7 @@ export async function callGeminiApi({
   maxOutputTokens = 8192,
   temperature = 0.65,
   thinkingBudget = null,
+  timeoutMs = DEFAULT_FIRST_CHUNK_TIMEOUT_MS,
   signal,
   allowEmptyCandidateText = false,
 }) {
@@ -1614,15 +1757,30 @@ export async function callGeminiApi({
       thinkingBudget: budget,
       cleanModel,
     });
+    const attemptCtrl = createAttemptController(signal, timeoutMs);
     let resp;
     try {
       resp = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal,
+        signal: attemptCtrl.signal,
       });
     } catch (netErr) {
+      if (signal?.aborted) {
+        const abortErr = new Error('ABORTED');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      if (attemptCtrl.isTimedOut()) {
+        const e = new Error(
+          `Timeout (${Math.round(timeoutMs / 1000)} detik): server Gemini tidak merespons tepat waktu | Model: ${cleanModel}`
+        );
+        e.status = 408;
+        e.timedOut = true;
+        e.needsSettings = false;
+        throw e;
+      }
       if (netErr?.name === 'AbortError') {
         const abortErr = new Error('ABORTED');
         abortErr.name = 'AbortError';
@@ -1633,6 +1791,8 @@ export async function callGeminiApi({
       e.status = 0;
       e.needsSettings = errInfo.needsSettings;
       throw e;
+    } finally {
+      attemptCtrl.cleanup();
     }
 
     const rawText = await resp.text().catch(() => '');
@@ -1679,28 +1839,6 @@ export async function callGeminiApi({
   return { text, finishReason, modelUsed: cleanModel };
 }
 
-function sleepWithAbort(ms, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      const err = new Error('ABORTED');
-      err.name = 'AbortError';
-      reject(err);
-      return;
-    }
-    const timer = setTimeout(() => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      const err = new Error('ABORTED');
-      err.name = 'AbortError';
-      reject(err);
-    };
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 function setButtonVisibility(btn, visible) {
   if (!btn) return;
   btn.classList.toggle('hidden', !visible);
@@ -1722,10 +1860,12 @@ function renderBackupModelNote(noteText) {
  * Direct client-side BYOK SSE Streaming call to Gemini API (Capacitor Android APK compatible, zero backend proxy).
  * Features:
  * 1) Exact :streamGenerateContent?alt=sse URL format
- * 2) Transparent 1x retry without thinkingConfig on HTTP 400
- * 3) Auto-recovery on HTTP 404 via fetchAvailableGeminiModels + localStorage/UI sync + 1x auto-retry
- * 4) Auto-retry (1.5s) + backup model auto-fallback on HTTP 503 / 429 (high demand / rate limit)
- * 5) Automatic fallback to non-streaming :generateContent if :streamGenerateContent returns 404/400 on a valid model
+ * 2) Strict 12-second timeout per attempt (fetch + first text chunk) with guaranteed timer cleanup
+ * 3) Transparent 1x retry without thinkingConfig on HTTP 400
+ * 4) Auto-recovery on HTTP 404 via fetchAvailableGeminiModels + localStorage/UI sync + 1x auto-retry
+ * 5) Instant jump (no same-model retry) to up to 2 distinct backup models (flash-lite / other flash first)
+ *    whenever HTTP 503, HTTP 429, or 12-second timeout occurs
+ * 6) Automatic fallback to non-streaming :generateContent if :streamGenerateContent returns 404/400 on a valid model
  */
 export async function callGeminiStreamApi({
   apiKey,
@@ -1737,7 +1877,7 @@ export async function callGeminiStreamApi({
   thinkingBudget = null,
   speedMode = 'balanced',
   taskType = 'audit',
-  retryDelayMs = 1500,
+  firstChunkTimeoutMs = DEFAULT_FIRST_CHUNK_TIMEOUT_MS,
   signal,
   onChunk,
   onModelRecovered,
@@ -1747,56 +1887,187 @@ export async function callGeminiStreamApi({
   const initialPrimaryModel = activeModel;
   let activeBudget = thinkingBudget;
   let usedBackupModel = false;
+  let primaryFailReason = '';
 
-  const openStreamForModel = async (targetModel, budget) => {
-    const cleanModel = String(targetModel || '').trim().replace(/^models\//i, '') || AI_DEFAULT_MODEL;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-    const { body, includeThinking } = buildGeminiRequestBody({
-      systemPrompt,
-      contents,
-      maxOutputTokens,
-      temperature,
-      thinkingBudget: budget,
-      cleanModel,
-    });
-    let resp;
-    try {
-      resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal,
-      });
-    } catch (err) {
-      if (err?.name === 'AbortError') {
-        const abortErr = new Error('ABORTED');
-        abortErr.name = 'AbortError';
-        throw abortErr;
+  const readStreamWithTimeout = async (resp, attemptCtrl, cleanModel) => {
+    let fullText = '';
+    let finishReason = '';
+    let receivedFirstText = false;
+
+    const processEvents = (events) => {
+      for (const ev of events) {
+        const candidate = ev?.candidates?.[0];
+        if (!candidate) continue;
+        if (candidate.finishReason) {
+          finishReason = String(candidate.finishReason);
+        }
+        const parts = candidate?.content?.parts;
+        if (Array.isArray(parts)) {
+          const delta = parts
+            .filter((p) => !p?.thought)
+            .map((p) => p?.text || '')
+            .join('');
+          if (delta) {
+            if (!receivedFirstText) {
+              receivedFirstText = true;
+              attemptCtrl.clearTimer();
+            }
+            fullText += delta;
+            if (typeof onChunk === 'function') {
+              onChunk(fullText, delta, finishReason);
+            }
+          }
+        }
       }
-      const errInfo = formatGeminiError(0, err?.message || '', cleanModel, apiKey);
-      const e = new Error(errInfo.text);
-      e.status = 0;
-      e.needsSettings = errInfo.needsSettings;
+    };
+
+    if (!resp.body || typeof resp.body.getReader !== 'function') {
+      const rawText = await resp.text();
+      attemptCtrl.clearTimer();
+      const { events } = parseSseEvents(rawText, true);
+      processEvents(events);
+    } else {
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let sseBuffer = '';
+      const onStreamAbort = () => {
+        reader.cancel().catch(() => {});
+      };
+      if (attemptCtrl.signal.aborted) {
+        onStreamAbort();
+      } else {
+        attemptCtrl.signal.addEventListener('abort', onStreamAbort, { once: true });
+      }
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            attemptCtrl.clearTimer();
+            sseBuffer += decoder.decode();
+            const { events } = parseSseEvents(sseBuffer, true);
+            processEvents(events);
+            if (attemptCtrl.isTimedOut() && !fullText.trim()) {
+              return { ok: false, status: 408, timedOut: true, resp: null, rawErr: '', cleanModel };
+            }
+            break;
+          }
+          sseBuffer += decoder.decode(value, { stream: true });
+          const { events, remainder } = parseSseEvents(sseBuffer, false);
+          sseBuffer = remainder;
+          if (events.length) {
+            processEvents(events);
+          }
+        }
+      } catch (readErr) {
+        if (signal?.aborted) {
+          return { ok: true, aborted: true, text: fullText.trim(), finishReason: 'ABORTED', cleanModel };
+        }
+        if (attemptCtrl.isTimedOut() && !fullText.trim()) {
+          return { ok: false, status: 408, timedOut: true, resp: null, rawErr: '', cleanModel };
+        }
+        if (readErr?.name === 'AbortError') {
+          return { ok: true, aborted: true, text: fullText.trim(), finishReason: 'ABORTED', cleanModel };
+        }
+        throw readErr;
+      } finally {
+        attemptCtrl.signal.removeEventListener('abort', onStreamAbort);
+        try {
+          reader.releaseLock();
+        } catch (_) {}
+      }
+    }
+
+    if (signal?.aborted) {
+      return { ok: true, aborted: true, text: fullText.trim(), finishReason: 'ABORTED', cleanModel };
+    }
+
+    const trimmed = fullText.trim();
+    if (!trimmed) {
+      const e = new Error(`Gemini tidak mengembalikan teks jawaban | Model: ${cleanModel}`);
+      e.status = 200;
+      e.needsSettings = false;
       throw e;
     }
-    return { resp, includeThinking, cleanModel };
+
+    return { ok: true, aborted: false, text: trimmed, finishReason, cleanModel };
   };
 
-  const openStreamWithThinkingRetry = async (targetModel, budget) => {
-    let res = await openStreamForModel(targetModel, budget);
-    if (!res.resp.ok && res.resp.status === 400 && res.includeThinking) {
-      await res.resp.text().catch(() => '');
-      res = await openStreamForModel(targetModel, null);
+  const executeStreamAttempt = async (targetModel, budget) => {
+    const cleanModel = String(targetModel || '').trim().replace(/^models\//i, '') || AI_DEFAULT_MODEL;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+
+    const runOnce = async (budgetToUse) => {
+      const { body, includeThinking } = buildGeminiRequestBody({
+        systemPrompt,
+        contents,
+        maxOutputTokens,
+        temperature,
+        thinkingBudget: budgetToUse,
+        cleanModel,
+      });
+
+      const attemptCtrl = createAttemptController(signal, firstChunkTimeoutMs);
+      try {
+        let resp;
+        try {
+          resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: attemptCtrl.signal,
+          });
+        } catch (err) {
+          if (signal?.aborted) {
+            return { ok: true, aborted: true, text: '', finishReason: 'ABORTED', cleanModel };
+          }
+          if (attemptCtrl.isTimedOut()) {
+            return { ok: false, status: 408, timedOut: true, resp: null, rawErr: '', includeThinking, cleanModel };
+          }
+          if (err?.name === 'AbortError') {
+            return { ok: true, aborted: true, text: '', finishReason: 'ABORTED', cleanModel };
+          }
+          const errInfo = formatGeminiError(0, err?.message || '', cleanModel, apiKey);
+          const e = new Error(errInfo.text);
+          e.status = 0;
+          e.needsSettings = errInfo.needsSettings;
+          throw e;
+        }
+
+        if (!resp.ok) {
+          attemptCtrl.clearTimer();
+          const rawErr = await resp.text().catch(() => '');
+          return { ok: false, status: resp.status, timedOut: false, resp, rawErr, includeThinking, cleanModel };
+        }
+
+        // Keep timeout armed until first non-empty SSE text chunk arrives
+        return await readStreamWithTimeout(resp, attemptCtrl, cleanModel);
+      } finally {
+        attemptCtrl.cleanup();
+      }
+    };
+
+    let result = await runOnce(budget);
+    if (!result.ok && result.status === 400 && result.includeThinking) {
+      result = await runOnce(null);
     }
-    return res;
+    return result;
   };
 
-  let attempt = await openStreamWithThinkingRetry(activeModel, activeBudget);
+  let attempt = await executeStreamAttempt(activeModel, activeBudget);
+  if (attempt.ok) {
+    return {
+      text: attempt.text,
+      finishReason: attempt.finishReason,
+      aborted: attempt.aborted,
+      modelUsed: activeModel,
+      fallbackNote: '',
+    };
+  }
 
   // Auto-recovery on HTTP 404: fetch real available models, pick best, persist, and retry 1x automatically
   let recoveredList = null;
-  if (!attempt.resp.ok && attempt.resp.status === 404) {
-    const initialErrText = await attempt.resp.text().catch(() => '');
+  if (attempt.status === 404) {
     try {
       const { models, recoveredModel } = await recoverModelAfter404(apiKey);
       recoveredList = models;
@@ -1807,69 +2078,108 @@ export async function callGeminiStreamApi({
         if (typeof onModelRecovered === 'function') {
           onModelRecovered(activeModel, switched);
         }
-        attempt = await openStreamWithThinkingRetry(activeModel, activeBudget);
+        attempt = await executeStreamAttempt(activeModel, activeBudget);
+        if (attempt.ok) {
+          return {
+            text: attempt.text,
+            finishReason: attempt.finishReason,
+            aborted: attempt.aborted,
+            modelUsed: activeModel,
+            fallbackNote: '',
+          };
+        }
       }
     } catch (_) {
-      const apiMsg = extractGeminiErrorMessage(attempt.resp, initialErrText, apiKey);
-      const errInfo = formatGeminiError(attempt.resp.status, apiMsg, activeModel, apiKey);
+      const apiMsg = extractGeminiErrorMessage(attempt.resp, attempt.rawErr, apiKey);
+      const errInfo = formatGeminiError(attempt.status, apiMsg, activeModel, apiKey);
       const e = new Error(errInfo.text);
-      e.status = attempt.resp.status;
+      e.status = attempt.status;
       e.needsSettings = errInfo.needsSettings;
       throw e;
     }
   }
 
-  // Auto-retry (1.5s) + backup model auto-fallback on HTTP 503 (high demand) or HTTP 429 (rate limit)
-  if (!attempt.resp.ok && (attempt.resp.status === 503 || attempt.resp.status === 429)) {
-    await attempt.resp.text().catch(() => '');
-    if (typeof onStatusUpdate === 'function') {
-      onStatusUpdate('Server model sedang padat, mencoba ulang...');
-    }
-    await sleepWithAbort(retryDelayMs, signal);
-    attempt = await openStreamWithThinkingRetry(activeModel, activeBudget);
+  // Instant jump (NO retry to same model) to up to 2 distinct backup models on HTTP 503, 429, or 12s timeout
+  const isOverloadedOrTimedOut = attempt.timedOut || attempt.status === 503 || attempt.status === 429;
+  if (isOverloadedOrTimedOut) {
+    primaryFailReason = attempt.timedOut
+      ? `melebihi batas waktu (${Math.round(firstChunkTimeoutMs / 1000)} detik)`
+      : 'sedang padat';
 
-    if (!attempt.resp.ok && (attempt.resp.status === 503 || attempt.resp.status === 429)) {
-      let availableModels = recoveredList || loadCachedGeminiModels();
-      let backupCandidates = pickBackupModels(availableModels, activeModel, 2);
-      if (backupCandidates.length < 2) {
-        try {
-          availableModels = await fetchAvailableGeminiModels(apiKey);
-          recoveredList = availableModels;
-          backupCandidates = pickBackupModels(availableModels, activeModel, 2);
-        } catch (_) {}
+    let availableModels = recoveredList || loadCachedGeminiModels();
+    let backupCandidates = pickBackupModels(availableModels, activeModel, 2);
+    if (backupCandidates.length < 2) {
+      try {
+        availableModels = await fetchAvailableGeminiModels(apiKey, {
+          timeoutMs: Math.min(MODELS_FETCH_TIMEOUT_MS, firstChunkTimeoutMs),
+          signal,
+        });
+        recoveredList = availableModels;
+        backupCandidates = pickBackupModels(availableModels, activeModel, 2);
+      } catch (_) {
+        // Ignore model-list failure; merge with default lightweight backup candidates below
+      }
+    }
+    if (backupCandidates.length < 2) {
+      const merged = [...(availableModels || []), ...DEFAULT_BACKUP_MODELS];
+      backupCandidates = pickBackupModels(merged, activeModel, 2);
+    }
+
+    for (const backupModel of backupCandidates) {
+      if (signal?.aborted) {
+        return { text: '', finishReason: 'ABORTED', aborted: true, modelUsed: activeModel, fallbackNote: '' };
+      }
+      if (typeof onStatusUpdate === 'function') {
+        const statusPrefix = attempt.timedOut
+          ? `Model utama lambat (>${Math.round(firstChunkTimeoutMs / 1000)} dtk)`
+          : 'Model utama padat';
+        onStatusUpdate(`${statusPrefix}, beralih ke ${backupModel}...`);
       }
 
-      for (const backupModel of backupCandidates) {
-        await attempt.resp.text().catch(() => '');
-        if (typeof onStatusUpdate === 'function') {
-          onStatusUpdate(`Model utama sedang padat, beralih ke cadangan (${backupModel})...`);
-        }
-        const backupBudget = resolveThinkingBudget(backupModel, speedMode, taskType);
-        const backupAttempt = await openStreamWithThinkingRetry(backupModel, backupBudget);
-        if (backupAttempt.resp.ok) {
-          activeModel = backupModel;
-          activeBudget = backupBudget;
-          usedBackupModel = true;
-          attempt = backupAttempt;
-          break;
-        }
-        // Keep trying next backup if this backup is also 503/429/404
-        attempt = backupAttempt;
-        if (backupAttempt.resp.status !== 503 && backupAttempt.resp.status !== 429 && backupAttempt.resp.status !== 404) {
-          activeModel = backupModel;
-          break;
-        }
+      const backupBudget = resolveThinkingBudget(backupModel, speedMode, taskType);
+      const backupAttempt = await executeStreamAttempt(backupModel, backupBudget);
+      if (backupAttempt.ok) {
+        activeModel = backupModel;
+        usedBackupModel = true;
+        const fallbackNote = `Dijawab via model cadangan: ${activeModel} karena model utama (${initialPrimaryModel}) ${primaryFailReason}.`;
+        return {
+          text: backupAttempt.text,
+          finishReason: backupAttempt.finishReason,
+          aborted: backupAttempt.aborted,
+          modelUsed: activeModel,
+          fallbackNote,
+        };
+      }
+
+      attempt = backupAttempt;
+      const canTryNextBackup =
+        backupAttempt.timedOut ||
+        backupAttempt.status === 503 ||
+        backupAttempt.status === 429 ||
+        backupAttempt.status === 404;
+      if (!canTryNextBackup) {
+        activeModel = backupModel;
+        break;
       }
     }
   }
 
   const fallbackNote = usedBackupModel
-    ? `Dijawab via model cadangan: ${activeModel} karena model utama (${initialPrimaryModel}) sedang padat.`
+    ? `Dijawab via model cadangan: ${activeModel} karena model utama (${initialPrimaryModel}) ${primaryFailReason || 'sedang padat'}.`
     : '';
 
+  if (attempt.timedOut) {
+    const e = new Error(
+      `Timeout (${Math.round(firstChunkTimeoutMs / 1000)} detik): server Gemini tidak merespons tepat waktu (semua model cadangan ikut padat/lambat) | Model: ${attempt.cleanModel || activeModel}`
+    );
+    e.status = 408;
+    e.timedOut = true;
+    e.needsSettings = false;
+    throw e;
+  }
+
   // Fallback to non-streaming :generateContent if :streamGenerateContent still fails with 404/400 on an available model
-  if (!attempt.resp.ok && (attempt.resp.status === 404 || attempt.resp.status === 400)) {
-    const streamRawErr = await attempt.resp.text().catch(() => '');
+  if (attempt.status === 404 || attempt.status === 400) {
     const modelExistsInList =
       !recoveredList || recoveredList.some((m) => sanitizeAiModelName(m.id) === activeModel);
     if (modelExistsInList) {
@@ -1882,6 +2192,7 @@ export async function callGeminiStreamApi({
           maxOutputTokens,
           temperature,
           thinkingBudget: activeBudget,
+          timeoutMs: firstChunkTimeoutMs,
           signal,
         });
         if (fallbackReply.text && typeof onChunk === 'function') {
@@ -1901,100 +2212,14 @@ export async function callGeminiStreamApi({
         throw fallbackErr;
       }
     }
-    const apiMsg = extractGeminiErrorMessage(attempt.resp, streamRawErr, apiKey);
-    const errInfo = formatGeminiError(attempt.resp.status, apiMsg, activeModel, apiKey);
-    const e = new Error(errInfo.text);
-    e.status = attempt.resp.status;
-    e.needsSettings = errInfo.needsSettings;
-    throw e;
   }
 
-  const resp = attempt.resp;
-  if (!resp.ok) {
-    const rawErr = await resp.text().catch(() => '');
-    const apiMsg = extractGeminiErrorMessage(resp, rawErr, apiKey);
-    const errInfo = formatGeminiError(resp.status, apiMsg, activeModel, apiKey);
-    const e = new Error(errInfo.text);
-    e.status = resp.status;
-    e.needsSettings = errInfo.needsSettings;
-    throw e;
-  }
-
-  let fullText = '';
-  let finishReason = '';
-
-  const processEvents = (events) => {
-    for (const ev of events) {
-      const candidate = ev?.candidates?.[0];
-      if (!candidate) continue;
-      if (candidate.finishReason) {
-        finishReason = String(candidate.finishReason);
-      }
-      const parts = candidate?.content?.parts;
-      if (Array.isArray(parts)) {
-        const delta = parts
-          .filter((p) => !p?.thought)
-          .map((p) => p?.text || '')
-          .join('');
-        if (delta) {
-          fullText += delta;
-          if (typeof onChunk === 'function') {
-            onChunk(fullText, delta, finishReason);
-          }
-        }
-      }
-    }
-  };
-
-  if (!resp.body || typeof resp.body.getReader !== 'function') {
-    const rawText = await resp.text();
-    const { events } = parseSseEvents(rawText, true);
-    processEvents(events);
-  } else {
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let sseBuffer = '';
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          sseBuffer += decoder.decode();
-          const { events } = parseSseEvents(sseBuffer, true);
-          processEvents(events);
-          break;
-        }
-        sseBuffer += decoder.decode(value, { stream: true });
-        const { events, remainder } = parseSseEvents(sseBuffer, false);
-        sseBuffer = remainder;
-        if (events.length) {
-          processEvents(events);
-        }
-      }
-    } catch (readErr) {
-      if (readErr?.name === 'AbortError' || signal?.aborted) {
-        return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true, modelUsed: activeModel, fallbackNote };
-      }
-      throw readErr;
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch (_) {}
-    }
-  }
-
-  if (signal?.aborted) {
-    return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true, modelUsed: activeModel, fallbackNote };
-  }
-
-  const trimmed = fullText.trim();
-  if (!trimmed) {
-    const e = new Error(`Gemini tidak mengembalikan teks jawaban | Model: ${activeModel}`);
-    e.status = 200;
-    e.needsSettings = false;
-    throw e;
-  }
-  return { text: trimmed, finishReason, aborted: false, modelUsed: activeModel, fallbackNote };
+  const apiMsg = extractGeminiErrorMessage(attempt.resp, attempt.rawErr, apiKey);
+  const errInfo = formatGeminiError(attempt.status, apiMsg, attempt.cleanModel || activeModel, apiKey);
+  const e = new Error(errInfo.text);
+  e.status = attempt.status;
+  e.needsSettings = errInfo.needsSettings;
+  throw e;
 }
 
 export async function testAiConnection() {
@@ -2307,6 +2532,7 @@ export async function runAiFullAudit({ forceRefresh = false } = {}) {
       showToast(state.aiError, 'error');
     }
   } finally {
+    streamRenderer.cancel();
     if (typeof window !== 'undefined') {
       window.removeEventListener('scroll', onUserScroll);
     }
@@ -2314,6 +2540,9 @@ export async function runAiFullAudit({ forceRefresh = false } = {}) {
       activeAuditAbortController = null;
     }
     state.aiLoading = false;
+    setButtonVisibility(document.getElementById('btnStopAiAudit'), false);
+    const runBtn = document.getElementById('btnRunAiAudit');
+    if (runBtn) runBtn.disabled = false;
     renderAiAdvisorUi();
   }
 }
@@ -2552,12 +2781,17 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
       showToast(errMsg, 'error');
     }
   } finally {
+    streamRenderer.cancel();
     if (activeChatAbortController === controller) {
       activeChatAbortController = null;
     }
     state.aiChatLoading = false;
     setButtonVisibility(document.getElementById('btnStopAiChat'), false);
-    setButtonVisibility(document.getElementById('btnSendAiChat'), true);
+    const sendBtn = document.getElementById('btnSendAiChat');
+    if (sendBtn) sendBtn.disabled = false;
+    setButtonVisibility(sendBtn, true);
+    const inp = document.getElementById('aiChatInput');
+    if (inp) inp.disabled = false;
     renderAiChatUi();
   }
 }
