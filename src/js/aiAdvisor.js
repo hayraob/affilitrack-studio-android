@@ -252,6 +252,61 @@ export function pickBestAvailableModel(models) {
   return sanitizeAiModelName(models[0].id);
 }
 
+export function pickBackupModels(models, excludeModel, maxCount = 2) {
+  if (!Array.isArray(models) || !models.length) return [];
+  const excluded = sanitizeAiModelName(excludeModel).toLowerCase();
+  const isSpecialized = (id) => /(tts|image|audio|vision|robotics|computer-use|live)/.test(id.toLowerCase());
+  const isExperimental = (id) => /(exp|preview|thinking|-\d{3,4}$)/.test(id.toLowerCase());
+  const byVersionDesc = (a, b) => {
+    const va = extractModelVersion(a.id);
+    const vb = extractModelVersion(b.id);
+    if (va !== vb) return vb - va;
+    if (a.id.length !== b.id.length) return a.id.length - b.id.length;
+    return a.id.localeCompare(b.id);
+  };
+
+  const candidates = models.filter((m) => {
+    const id = sanitizeAiModelName(m?.id || '').toLowerCase();
+    return id && id !== excluded && !isSpecialized(id);
+  });
+
+  const buckets = [
+    (m) => {
+      const l = m.id.toLowerCase();
+      return l.includes('flash') && !l.includes('lite') && !isExperimental(l);
+    },
+    (m) => {
+      const l = m.id.toLowerCase();
+      return l.includes('flash-lite') && !isExperimental(l);
+    },
+    (m) => {
+      const l = m.id.toLowerCase();
+      return l.includes('flash') && !l.includes('lite');
+    },
+    (m) => m.id.toLowerCase().includes('flash-lite'),
+    (m) => {
+      const l = m.id.toLowerCase();
+      return l.includes('pro') && !isExperimental(l);
+    },
+    (m) => m.id.toLowerCase().includes('pro'),
+    () => true,
+  ];
+
+  const picked = [];
+  const seen = new Set();
+  for (const predicate of buckets) {
+    const matches = candidates.filter(predicate).sort(byVersionDesc);
+    for (const m of matches) {
+      const clean = sanitizeAiModelName(m.id);
+      if (seen.has(clean.toLowerCase())) continue;
+      seen.add(clean.toLowerCase());
+      picked.push(clean);
+      if (picked.length >= maxCount) return picked;
+    }
+  }
+  return picked;
+}
+
 export function loadCachedGeminiModels() {
   try {
     const raw = localStorage.getItem(STORAGE_AI_MODELS_CACHE_KEY);
@@ -739,6 +794,8 @@ export function buildAiContextPayload(records) {
       shopMap.set(shopName, {
         shopName,
         transactionCount: 0,
+        orders: new Set(),
+        validUnits: 0,
         validComm: 0,
         failedRowCount: 0,
         lostEstimate: 0,
@@ -746,7 +803,9 @@ export function buildAiContextPayload(records) {
     }
     const sh = shopMap.get(shopName);
     sh.transactionCount += 1;
+    if (oid) sh.orders.add(oid);
     if (isValid) {
+      sh.validUnits += units;
       sh.validComm += rowValidComm;
     } else {
       sh.failedRowCount += 1;
@@ -843,6 +902,16 @@ export function buildAiContextPayload(records) {
       transactionCount: s.transactionCount,
       validComm: Math.round(s.validComm),
       failedRowCount: s.failedRowCount,
+    }));
+
+  const allShopsSummary = [...allShops]
+    .sort((a, b) => b.validComm - a.validComm || b.transactionCount - a.transactionCount)
+    .map((s) => ({
+      shop: s.shopName,
+      orders: s.orders.size || s.transactionCount,
+      units: s.validUnits,
+      validComm: Math.round(s.validComm),
+      lostComm: Math.round(s.lostEstimate),
     }));
 
   // Derived Metric 1: concentrationRisk (Top 1 Content ID & Top 1 Product share of totalValidPotential)
@@ -1005,6 +1074,7 @@ export function buildAiContextPayload(records) {
     topIneligibleLeakage,
     topContentIds,
     topShops,
+    allShopsSummary,
     timePatterns: {
       topHours,
       topDays,
@@ -1015,6 +1085,201 @@ export function buildAiContextPayload(records) {
       failedIndirectRows,
       validIndirectComm: Math.round(validIndirectComm),
     },
+  };
+}
+
+const CHAT_QUERY_STOPWORDS = new Set([
+  'apakah', 'apa', 'berapa', 'bagaimana', 'gimana', 'kenapa', 'mengapa', 'kapan', 'siapa', 'mana',
+  'produk', 'product', 'toko', 'shop', 'store', 'brand', 'seller', 'penjual', 'konten', 'video', 'live',
+  'dari', 'totalnya', 'total', 'jumlah', 'banyak', 'sedikit', 'penjualan', 'jual', 'terjual', 'laku',
+  'komisi', 'commission', 'omzet', 'omset', 'gmv', 'cuan', 'untung', 'margin', 'unit', 'pcs', 'order', 'pesanan',
+  'cair', 'dibayar', 'paid', 'pending', 'diproses', 'proses', 'unpaid', 'hangus', 'batal', 'gagal', 'ineligible', 'ditahan', 'frozen',
+  'yang', 'dan', 'atau', 'di', 'ke', 'pada', 'untuk', 'buat', 'dengan', 'sama', 'oleh', 'sebagai', 'dalam', 'luar',
+  'ada', 'tidak', 'nggak', 'enggak', 'gak', 'ga', 'tak', 'bukan', 'belum', 'sudah', 'udah', 'masih', 'akan', 'bakal', 'sedang', 'lagi',
+  'ini', 'itu', 'tersebut', 'nya', 'saya', 'aku', 'kamu', 'anda', 'kita', 'kami', 'mereka',
+  'paling', 'besar', 'kecil', 'tinggi', 'rendah', 'banyaknya', 'bagus', 'baik', 'buruk', 'jelek', 'efektif', 'terbaik', 'terbesar', 'tertinggi',
+  'bisa', 'tolong', 'cek', 'coba', 'lihat', 'kasih', 'beri', 'berikan', 'jelaskan', 'analisa', 'analisis', 'bedah', 'hitung', 'bandingkan',
+  'data', 'laporan', 'filter', 'aktif', 'performa', 'hasil', 'rata', 'median', 'persen', 'persentase', 'rasio', 'angka', 'nominal',
+  'hari', 'minggu', 'bulan', 'tahun', 'jam', 'waktu', 'puncak', 'upload', 'posting', 'tayang', 'jadwal', 'kapan',
+  'strategi', 'rekomendasi', 'saran', 'cara', 'langkah', 'tips', 'ide', 'hook', 'angle', 'naikin', 'naikkan', 'tingkatkan', 'biar', 'supaya', 'agar',
+  'ketergantungan', 'risiko', 'resiko', 'bocor', 'kebocoran', 'lanjutkan', 'tepat', 'kalimat', 'terakhir', 'terpotong', 'tanpa', 'mengulang', 'bagian', 'sebelumnya',
+  'semua', 'seluruh', 'masing', 'per', 'saat', 'sekarang', 'lalu', 'kemarin', 'besok', 'tentang', 'soal', 'mengenai', 'terkait', 'khusus', 'detail', 'dong', 'sih', 'nih', 'ya', 'yah', 'kan', 'aja', 'saja', 'juga', 'pun', 'sangat', 'banget', 'sekali', 'cukup', 'kurang', 'lebih', 'seberapa', 'antara', 'satu', 'dua', 'tiga', 'empat', 'lima', 'dana', 'uang', 'masuk', 'keluar',
+]);
+
+/**
+ * Smart Entity Lookup: extracts non-stopword search keywords from a user chat question,
+ * searches all filtered records (shopName, productName, productId, contentId), and builds
+ * a dedicated entity aggregation block so AI can accurately answer questions outside Top 5/8.
+ */
+export function buildChatQueryContext(userQuestion, records) {
+  const q = String(userQuestion || '').trim();
+  const list = Array.isArray(records) ? records : state.filteredRecords;
+  if (!q || !list.length) return null;
+
+  const rawTokens = q.toLowerCase().match(/[a-z0-9][a-z0-9_-]*/g) || [];
+  const keywords = [];
+  const seenKw = new Set();
+  for (const tok of rawTokens) {
+    if (tok.length < 2) continue;
+    if (/^\d{1,2}$/.test(tok)) continue; // skip small numbers like "1", "3", "7"
+    if (CHAT_QUERY_STOPWORDS.has(tok)) continue;
+    if (seenKw.has(tok)) continue;
+    seenKw.add(tok);
+    keywords.push(tok);
+  }
+
+  if (!keywords.length) return null;
+
+  const scoredMatches = [];
+  const matchedKeywordsSet = new Set();
+
+  for (const r of list) {
+    const shopL = String(r.shopName || '').toLowerCase();
+    const prodL = String(r.productName || '').toLowerCase();
+    const pidL = String(r.productId || '').toLowerCase();
+    const cidL = String(r.contentId || '').toLowerCase();
+
+    let hits = 0;
+    const rowMatchedKws = [];
+    for (const kw of keywords) {
+      if (shopL.includes(kw) || prodL.includes(kw) || pidL.includes(kw) || cidL.includes(kw)) {
+        hits += 1;
+        rowMatchedKws.push(kw);
+      }
+    }
+    if (hits > 0) {
+      scoredMatches.push({ record: r, hits, rowMatchedKws });
+      rowMatchedKws.forEach((k) => matchedKeywordsSet.add(k));
+    }
+  }
+
+  if (!scoredMatches.length) {
+    return {
+      matchedCount: 0,
+      searchedKeywords: keywords.slice(0, 8),
+      note: 'Tidak ditemukan penjualan/transaksi yang cocok dengan kata kunci entitas tersebut pada filter data aktif saat ini.',
+    };
+  }
+
+  // Prefer rows matching the highest number of keywords if multiple distinct keywords matched
+  const maxHits = scoredMatches.reduce((m, x) => Math.max(m, x.hits), 0);
+  const chosen = maxHits >= 2 ? scoredMatches.filter((x) => x.hits === maxHits) : scoredMatches;
+
+  const allOrders = new Set();
+  const validOrders = new Set();
+  const failedOrders = new Set();
+  const matchedShops = new Set();
+  const prodBreakdownMap = new Map();
+
+  let totalUnits = 0;
+  let validUnits = 0;
+  let validGmv = 0;
+  let paidCommission = 0;
+  let processingEstimate = 0;
+  let unpaidEstimate = 0;
+  let ineligibleCount = 0;
+  let ineligibleLostEstimate = 0;
+
+  for (const { record: r } of chosen) {
+    const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
+    const isPaid = sk === 'PAID';
+    const isProcessing = sk === 'PROCESSING';
+    const isUnpaid = sk === 'UNPAID';
+    const isValid = isPotentialStatus(sk);
+
+    const oid = r.orderId || '';
+    const units = Number(r.units) || 0;
+    const gmv = Number(r.gmv) || 0;
+    const finalEarned = Number(r.finalEarned) || 0;
+    const estComm = Number(r.estComm) || 0;
+    const shopName = String(r.shopName || 'Toko Tidak Diketahui').trim();
+    const prodName = String(r.productName || 'Produk Tanpa Nama').trim();
+    const pKey = `${shopName}::${r.productId || prodName}`;
+
+    if (oid) allOrders.add(oid);
+    if (shopName) matchedShops.add(shopName);
+    totalUnits += units;
+
+    if (isPaid) {
+      paidCommission += finalEarned;
+    } else if (isProcessing) {
+      processingEstimate += estComm;
+    } else if (isUnpaid) {
+      unpaidEstimate += estComm;
+    } else {
+      ineligibleCount += 1;
+      ineligibleLostEstimate += estComm;
+    }
+
+    if (isValid) {
+      if (oid) validOrders.add(oid);
+      validUnits += units;
+      validGmv += gmv;
+    } else if (oid) {
+      failedOrders.add(oid);
+    }
+
+    if (!prodBreakdownMap.has(pKey)) {
+      prodBreakdownMap.set(pKey, {
+        name: prodName.length > 70 ? `${prodName.slice(0, 70)}…` : prodName,
+        shop: shopName,
+        totalRows: 0,
+        validUnits: 0,
+        validGmv: 0,
+        paidCommission: 0,
+        pendingEstimate: 0,
+        failedCount: 0,
+        lostEstimate: 0,
+      });
+    }
+    const pb = prodBreakdownMap.get(pKey);
+    pb.totalRows += 1;
+    if (isValid) {
+      pb.validUnits += units;
+      pb.validGmv += gmv;
+      if (isPaid) pb.paidCommission += finalEarned;
+      else pb.pendingEstimate += estComm;
+    } else {
+      pb.failedCount += 1;
+      pb.lostEstimate += estComm;
+    }
+  }
+
+  const productBreakdown = Array.from(prodBreakdownMap.values())
+    .sort((a, b) => (b.paidCommission + b.pendingEstimate) - (a.paidCommission + a.pendingEstimate) || b.totalRows - a.totalRows)
+    .slice(0, 15)
+    .map((pb) => ({
+      name: pb.name,
+      shop: pb.shop,
+      totalRows: pb.totalRows,
+      validUnits: pb.validUnits,
+      validGmv: Math.round(pb.validGmv),
+      paidCommission: Math.round(pb.paidCommission),
+      pendingEstimate: Math.round(pb.pendingEstimate),
+      failedCount: pb.failedCount,
+      lostEstimate: Math.round(pb.lostEstimate),
+    }));
+
+  return {
+    matchedCount: chosen.length,
+    matchedKeywords: Array.from(matchedKeywordsSet),
+    matchedShops: Array.from(matchedShops).slice(0, 10),
+    summary: {
+      totalRows: chosen.length,
+      uniqueOrders: allOrders.size,
+      validOrders: validOrders.size,
+      failedOrders: failedOrders.size,
+      totalUnits,
+      validUnits,
+      validGmv: Math.round(validGmv),
+      paidCommission: Math.round(paidCommission),
+      processingEstimate: Math.round(processingEstimate),
+      unpaidEstimate: Math.round(unpaidEstimate),
+      totalPendingEstimate: Math.round(processingEstimate + unpaidEstimate),
+      ineligibleCount,
+      ineligibleLostEstimate: Math.round(ineligibleLostEstimate),
+    },
+    productBreakdown,
   };
 }
 
@@ -1414,13 +1679,53 @@ export async function callGeminiApi({
   return { text, finishReason, modelUsed: cleanModel };
 }
 
+function sleepWithAbort(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const err = new Error('ABORTED');
+      err.name = 'AbortError';
+      reject(err);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const err = new Error('ABORTED');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function setButtonVisibility(btn, visible) {
+  if (!btn) return;
+  btn.classList.toggle('hidden', !visible);
+  btn.classList.toggle('inline-flex', visible);
+  btn.hidden = !visible;
+}
+
+function renderBackupModelNote(noteText) {
+  if (!noteText) return '';
+  return `
+    <p class="mt-3 pt-2 border-t border-[var(--border-hairline)] dark:border-white/10 text-[11px] muted flex items-center gap-1.5">
+      <i data-lucide="info" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
+      <span>${escapeHtml(noteText)}</span>
+    </p>
+  `;
+}
+
 /**
  * Direct client-side BYOK SSE Streaming call to Gemini API (Capacitor Android APK compatible, zero backend proxy).
  * Features:
  * 1) Exact :streamGenerateContent?alt=sse URL format
  * 2) Transparent 1x retry without thinkingConfig on HTTP 400
  * 3) Auto-recovery on HTTP 404 via fetchAvailableGeminiModels + localStorage/UI sync + 1x auto-retry
- * 4) Automatic fallback to non-streaming :generateContent if :streamGenerateContent returns 404/400 on a valid model
+ * 4) Auto-retry (1.5s) + backup model auto-fallback on HTTP 503 / 429 (high demand / rate limit)
+ * 5) Automatic fallback to non-streaming :generateContent if :streamGenerateContent returns 404/400 on a valid model
  */
 export async function callGeminiStreamApi({
   apiKey,
@@ -1432,12 +1737,16 @@ export async function callGeminiStreamApi({
   thinkingBudget = null,
   speedMode = 'balanced',
   taskType = 'audit',
+  retryDelayMs = 1500,
   signal,
   onChunk,
   onModelRecovered,
+  onStatusUpdate,
 }) {
   let activeModel = String(model || '').trim().replace(/^models\//i, '') || AI_DEFAULT_MODEL;
+  const initialPrimaryModel = activeModel;
   let activeBudget = thinkingBudget;
+  let usedBackupModel = false;
 
   const openStreamForModel = async (targetModel, budget) => {
     const cleanModel = String(targetModel || '').trim().replace(/^models\//i, '') || AI_DEFAULT_MODEL;
@@ -1473,14 +1782,16 @@ export async function callGeminiStreamApi({
     return { resp, includeThinking, cleanModel };
   };
 
-  let attempt = await openStreamForModel(activeModel, activeBudget);
+  const openStreamWithThinkingRetry = async (targetModel, budget) => {
+    let res = await openStreamForModel(targetModel, budget);
+    if (!res.resp.ok && res.resp.status === 400 && res.includeThinking) {
+      await res.resp.text().catch(() => '');
+      res = await openStreamForModel(targetModel, null);
+    }
+    return res;
+  };
 
-  // Transparent 1x auto-fallback on HTTP 400 when thinkingConfig is unsupported by selected model
-  if (!attempt.resp.ok && attempt.resp.status === 400 && attempt.includeThinking) {
-    await attempt.resp.text().catch(() => '');
-    activeBudget = null;
-    attempt = await openStreamForModel(activeModel, null);
-  }
+  let attempt = await openStreamWithThinkingRetry(activeModel, activeBudget);
 
   // Auto-recovery on HTTP 404: fetch real available models, pick best, persist, and retry 1x automatically
   let recoveredList = null;
@@ -1496,12 +1807,7 @@ export async function callGeminiStreamApi({
         if (typeof onModelRecovered === 'function') {
           onModelRecovered(activeModel, switched);
         }
-        attempt = await openStreamForModel(activeModel, activeBudget);
-        if (!attempt.resp.ok && attempt.resp.status === 400 && attempt.includeThinking) {
-          await attempt.resp.text().catch(() => '');
-          activeBudget = null;
-          attempt = await openStreamForModel(activeModel, null);
-        }
+        attempt = await openStreamWithThinkingRetry(activeModel, activeBudget);
       }
     } catch (_) {
       const apiMsg = extractGeminiErrorMessage(attempt.resp, initialErrText, apiKey);
@@ -1512,6 +1818,54 @@ export async function callGeminiStreamApi({
       throw e;
     }
   }
+
+  // Auto-retry (1.5s) + backup model auto-fallback on HTTP 503 (high demand) or HTTP 429 (rate limit)
+  if (!attempt.resp.ok && (attempt.resp.status === 503 || attempt.resp.status === 429)) {
+    await attempt.resp.text().catch(() => '');
+    if (typeof onStatusUpdate === 'function') {
+      onStatusUpdate('Server model sedang padat, mencoba ulang...');
+    }
+    await sleepWithAbort(retryDelayMs, signal);
+    attempt = await openStreamWithThinkingRetry(activeModel, activeBudget);
+
+    if (!attempt.resp.ok && (attempt.resp.status === 503 || attempt.resp.status === 429)) {
+      let availableModels = recoveredList || loadCachedGeminiModels();
+      let backupCandidates = pickBackupModels(availableModels, activeModel, 2);
+      if (backupCandidates.length < 2) {
+        try {
+          availableModels = await fetchAvailableGeminiModels(apiKey);
+          recoveredList = availableModels;
+          backupCandidates = pickBackupModels(availableModels, activeModel, 2);
+        } catch (_) {}
+      }
+
+      for (const backupModel of backupCandidates) {
+        await attempt.resp.text().catch(() => '');
+        if (typeof onStatusUpdate === 'function') {
+          onStatusUpdate(`Model utama sedang padat, beralih ke cadangan (${backupModel})...`);
+        }
+        const backupBudget = resolveThinkingBudget(backupModel, speedMode, taskType);
+        const backupAttempt = await openStreamWithThinkingRetry(backupModel, backupBudget);
+        if (backupAttempt.resp.ok) {
+          activeModel = backupModel;
+          activeBudget = backupBudget;
+          usedBackupModel = true;
+          attempt = backupAttempt;
+          break;
+        }
+        // Keep trying next backup if this backup is also 503/429/404
+        attempt = backupAttempt;
+        if (backupAttempt.resp.status !== 503 && backupAttempt.resp.status !== 429 && backupAttempt.resp.status !== 404) {
+          activeModel = backupModel;
+          break;
+        }
+      }
+    }
+  }
+
+  const fallbackNote = usedBackupModel
+    ? `Dijawab via model cadangan: ${activeModel} karena model utama (${initialPrimaryModel}) sedang padat.`
+    : '';
 
   // Fallback to non-streaming :generateContent if :streamGenerateContent still fails with 404/400 on an available model
   if (!attempt.resp.ok && (attempt.resp.status === 404 || attempt.resp.status === 400)) {
@@ -1538,10 +1892,11 @@ export async function callGeminiStreamApi({
           finishReason: fallbackReply.finishReason,
           aborted: false,
           modelUsed: activeModel,
+          fallbackNote,
         };
       } catch (fallbackErr) {
         if (fallbackErr?.name === 'AbortError') {
-          return { text: '', finishReason: 'ABORTED', aborted: true, modelUsed: activeModel };
+          return { text: '', finishReason: 'ABORTED', aborted: true, modelUsed: activeModel, fallbackNote };
         }
         throw fallbackErr;
       }
@@ -1618,7 +1973,7 @@ export async function callGeminiStreamApi({
       }
     } catch (readErr) {
       if (readErr?.name === 'AbortError' || signal?.aborted) {
-        return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true, modelUsed: activeModel };
+        return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true, modelUsed: activeModel, fallbackNote };
       }
       throw readErr;
     } finally {
@@ -1629,7 +1984,7 @@ export async function callGeminiStreamApi({
   }
 
   if (signal?.aborted) {
-    return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true, modelUsed: activeModel };
+    return { text: fullText.trim(), finishReason: 'ABORTED', aborted: true, modelUsed: activeModel, fallbackNote };
   }
 
   const trimmed = fullText.trim();
@@ -1639,7 +1994,7 @@ export async function callGeminiStreamApi({
     e.needsSettings = false;
     throw e;
   }
-  return { text: trimmed, finishReason, aborted: false, modelUsed: activeModel };
+  return { text: trimmed, finishReason, aborted: false, modelUsed: activeModel, fallbackNote };
 }
 
 export async function testAiConnection() {
@@ -1729,7 +2084,7 @@ export function renderAiAdvisorUi() {
   loadEl.classList.toggle('hidden', !state.aiLoading || hasResult);
 
   if (runBtn) runBtn.disabled = state.aiLoading;
-  if (stopBtn) stopBtn.classList.toggle('hidden', !state.aiLoading);
+  setButtonVisibility(stopBtn, state.aiLoading);
   if (runLbl) {
     runLbl.textContent = state.aiLoading
       ? 'Menulis...'
@@ -1758,7 +2113,8 @@ export function renderAiAdvisorUi() {
       !state.aiLoading && state.aiAuditFinishReason === 'ABORTED'
         ? '<p class="mt-3 pt-2 border-t border-[var(--border-hairline)] text-[11px] muted italic">Generasi dihentikan sebelum selesai.</p>'
         : '';
-    resEl.innerHTML = renderSafeAiMarkdown(state.aiAuditMarkdown) + truncatedNotice + stoppedNote;
+    const backupNote = !state.aiLoading ? renderBackupModelNote(state.aiAuditMeta?.fallbackNote || '') : '';
+    resEl.innerHTML = renderSafeAiMarkdown(state.aiAuditMarkdown) + truncatedNotice + stoppedNote + backupNote;
     if (state.aiAuditMeta) {
       const toneLbl = state.aiAuditMeta.tone === 'profesional' ? 'Profesional' : 'Santai';
       const modeLbl = state.aiAuditMeta.speedMode === 'deep' ? 'Mendalam' : 'Cepat & Tajam';
@@ -1905,6 +2261,10 @@ export async function runAiFullAudit({ forceRefresh = false } = {}) {
           showToast(`Model otomatis beralih ke ${newModel} (tersedia di API key kamu).`, 'info');
         }
       },
+      onStatusUpdate: (statusText) => {
+        if (loadSub) loadSub.textContent = statusText;
+        if (metaTxt && firstChunkShown) metaTxt.textContent = statusText;
+      },
       onChunk: (accumulatedText) => {
         state.aiAuditMarkdown = accumulatedText;
         streamRenderer.schedule();
@@ -1920,6 +2280,7 @@ export async function runAiFullAudit({ forceRefresh = false } = {}) {
       model: activeAuditModel,
       tone: cfg.tone,
       speedMode: cfg.speedMode,
+      fallbackNote: reply.fallbackNote || '',
       timestamp: formatDateTimeDisplay(new Date()),
     };
 
@@ -1966,11 +2327,9 @@ export function renderAiChatUi() {
 
   if (sendBtn) {
     sendBtn.disabled = state.aiChatLoading;
-    sendBtn.classList.toggle('hidden', state.aiChatLoading);
+    setButtonVisibility(sendBtn, !state.aiChatLoading);
   }
-  if (stopBtn) {
-    stopBtn.classList.toggle('hidden', !state.aiChatLoading);
-  }
+  setButtonVisibility(stopBtn, state.aiChatLoading);
   if (inp) inp.disabled = state.aiChatLoading;
 
   if (!state.aiChatHistory.length && !state.aiChatLoading) {
@@ -1993,11 +2352,12 @@ export function renderAiChatUi() {
     }
 
     if (msg.streaming) {
+      const statusLabel = msg.statusText || 'AI sedang membedah data & menulis jawaban...';
       const inner = msg.text
         ? renderSafeAiMarkdown(msg.text)
         : `<div class="flex items-center gap-2.5 py-0.5">
              <span class="w-4 h-4 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 spin-ring shrink-0"></span>
-             <span class="muted font-medium">AI sedang membedah data &amp; menulis jawaban...</span>
+             <span id="aiChatStreamingStatus" class="muted font-medium">${escapeHtml(statusLabel)}</span>
            </div>`;
       return `
         <div class="flex justify-start">
@@ -2019,6 +2379,7 @@ export function renderAiChatUi() {
       msg.finishReason === 'ABORTED'
         ? '<p class="mt-2 pt-1.5 border-t border-[var(--border-hairline)] text-[11px] muted italic">Jawaban dihentikan.</p>'
         : '';
+    const backupNote = renderBackupModelNote(msg.fallbackNote || '');
     return `
       <div class="flex justify-start">
         <div class="max-w-[92%] sm:max-w-[85%] px-4 py-3 rounded-2xl rounded-bl-md card text-xs sm:text-sm">
@@ -2030,6 +2391,7 @@ export function renderAiChatUi() {
           <div class="ai-markdown-body">${renderSafeAiMarkdown(msg.text)}</div>
           ${truncatedNotice}
           ${abortedNote}
+          ${backupNote}
         </div>
       </div>
     `;
@@ -2065,12 +2427,18 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
 
   const recentHistory = state.aiChatHistory.filter((m) => !m.streaming && m.text).slice(-12);
   const payload = buildAiContextPayload(state.filteredRecords);
+  const queryContext = buildChatQueryContext(question, state.filteredRecords);
+  const outgoingUserPrompt = queryContext
+    ? `${question}\n\n[DATA KHUSUS PERTANYAAN INI]\n${JSON.stringify(queryContext)}`
+    : question;
 
   const streamingMsg = {
     role: 'model',
     text: '',
     time: nowTime,
     finishReason: '',
+    fallbackNote: '',
+    statusText: '',
     streaming: true,
   };
 
@@ -2105,7 +2473,7 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
     })),
     {
       role: 'user',
-      parts: [{ text: question }],
+      parts: [{ text: outgoingUserPrompt }],
     },
   ];
 
@@ -2141,6 +2509,11 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
           showToast(`Model otomatis beralih ke ${newModel} (tersedia di API key kamu).`, 'info');
         }
       },
+      onStatusUpdate: (statusText) => {
+        streamingMsg.statusText = statusText;
+        const statusEl = document.getElementById('aiChatStreamingStatus');
+        if (statusEl) statusEl.textContent = statusText;
+      },
       onChunk: (accumulatedText) => {
         streamingMsg.text = accumulatedText;
         streamRenderer.schedule();
@@ -2152,6 +2525,7 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
     streamingMsg.time = nowStamp();
     streamingMsg.text = reply.text;
     streamingMsg.finishReason = reply.finishReason || '';
+    streamingMsg.fallbackNote = reply.fallbackNote || '';
 
     if (reply.aborted) {
       if (!streamingMsg.text) {
@@ -2174,6 +2548,7 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
       const errMsg = err.message || 'Gagal mendapatkan jawaban dari Gemini API.';
       streamingMsg.text = `**Kendala Koneksi AI:** ${errMsg}`;
       streamingMsg.finishReason = '';
+      streamingMsg.fallbackNote = '';
       showToast(errMsg, 'error');
     }
   } finally {
@@ -2181,6 +2556,8 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
       activeChatAbortController = null;
     }
     state.aiChatLoading = false;
+    setButtonVisibility(document.getElementById('btnStopAiChat'), false);
+    setButtonVisibility(document.getElementById('btnSendAiChat'), true);
     renderAiChatUi();
   }
 }
