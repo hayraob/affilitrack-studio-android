@@ -12,6 +12,31 @@ import { bindAiEvents, renderAiAdvisorUi, renderAiChatUi, updateAiConnectionUi }
 import { fetchLiveHolidays, renderRadarCampaigns, tickClock } from './js/radar.js';
 import { activateReport, bindEvents } from './js/ui.js';
 
+function isZoomableChartTarget(target) {
+  return Boolean(
+    target &&
+      typeof target.closest === 'function' &&
+      target.closest('#trendChart, #timePatternChart, #timeChart, [data-chart-zoom="true"]')
+  );
+}
+
+function initTouchZoomGuards() {
+  const preventGesture = (e) => e.preventDefault();
+  document.addEventListener('gesturestart', preventGesture, { passive: false });
+  document.addEventListener('gesturechange', preventGesture, { passive: false });
+  document.addEventListener('gestureend', preventGesture, { passive: false });
+
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches && e.touches.length > 1 && !isZoomableChartTarget(e.target)) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+}
+
 function initApp() {
   // Default to Matte Obsidian Dark Mode unless user explicitly chose 'light'
   let isDark = true;
@@ -25,6 +50,7 @@ function initApp() {
   }
 
   refreshIcons();
+  initTouchZoomGuards();
   bindEvents();
   bindAiEvents();
   updateAiConnectionUi();

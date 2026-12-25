@@ -8,103 +8,247 @@ function getPalette() {
   const isDark = document.documentElement.classList.contains('dark');
   return {
     isDark,
-    gridColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(9,9,11,0.06)',
-    tickColor: isDark ? '#71717a' : '#71717a',
+    gridColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
+    tickColor: '#71717a',
     labelColor: isDark ? '#a1a1aa' : '#52525b',
-    accent: isDark ? '#f4f4f5' : '#09090b',
-    accentFg: isDark ? '#09090b' : '#f4f4f5',
-    barHighlight: isDark ? 'rgba(244,244,245,0.82)' : 'rgba(9,9,11,0.82)',
-    dimBar: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(9,9,11,0.12)',
-    dimBarMid: isDark ? 'rgba(255,255,255,0.22)' : 'rgba(9,9,11,0.22)',
-    dimBarHover: isDark ? 'rgba(255,255,255,0.85)' : 'rgba(9,9,11,0.85)',
+    accent: isDark ? '#f4f4f5' : '#18181b',
+    barHighlight: isDark ? 'rgba(244,244,245,0.85)' : 'rgba(9,9,11,0.85)',
+    dimBar: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(9,9,11,0.14)',
+    dimBarMid: isDark ? 'rgba(255,255,255,0.24)' : 'rgba(9,9,11,0.24)',
     surface: isDark ? '#111114' : '#ffffff',
     tooltipBg: isDark ? '#18181c' : '#ffffff',
     tooltipBorder: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(9,9,11,0.12)',
     tooltipText: isDark ? '#f4f4f5' : '#09090b',
     tooltipMuted: isDark ? '#a1a1aa' : '#71717a',
-    crosshair: isDark ? 'rgba(255,255,255,0.20)' : 'rgba(9,9,11,0.16)',
-    areaTop: isDark ? 'rgba(244,244,245,0.12)' : 'rgba(9,9,11,0.10)',
-    areaBot: isDark ? 'rgba(244,244,245,0.0)' : 'rgba(9,9,11,0.0)',
+    crosshair: isDark ? 'rgba(255,255,255,0.22)' : 'rgba(9,9,11,0.18)',
+    pointHoverBg: isDark ? '#ffffff' : '#09090b',
+    pointHoverBorder: isDark ? 'rgba(255,255,255,0.35)' : 'rgba(9,9,11,0.28)',
+    areaTop: isDark ? 'rgba(244,244,245,0.14)' : 'rgba(24,24,27,0.10)',
+    areaTopSoft: isDark ? 'rgba(244,244,245,0.12)' : 'rgba(24,24,27,0.08)',
+    areaBot: isDark ? 'rgba(244,244,245,0)' : 'rgba(24,24,27,0)',
   };
 }
+
+function ensureTrendPillEl(canvas) {
+  const wrap = canvas?.parentElement;
+  if (!wrap) return null;
+  let pill = wrap.querySelector(':scope > .trend-x-pill');
+  if (!pill) {
+    pill = document.createElement('span');
+    pill.className = 'trend-x-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    pill.style.opacity = '0';
+    wrap.appendChild(pill);
+  }
+  return pill;
+}
+
+// Minimal, safe crosshair plugin: 1px vertical stroke ONLY (zero fill/fillRect/polygon fills).
+// The active X-axis white date pill is rendered as a positioned HTML <span> overlay so the
+// canvas can never turn solid white.
+const trendCrosshairPlugin = {
+  id: 'trendCrosshairOverlay',
+  afterDatasetsDraw(chart) {
+    const { ctx, chartArea, scales, canvas, tooltip } = chart;
+    const pill = ensureTrendPillEl(canvas);
+    const activeEls = chart.getActiveElements?.() || [];
+    if (!activeEls.length || !chartArea || !scales?.x) {
+      if (pill) pill.style.opacity = '0';
+      return;
+    }
+
+    const idx = activeEls[0].index;
+    const label = String(chart.data?.labels?.[idx] || '');
+    const rawX = Number.isFinite(tooltip?.caretX) ? tooltip.caretX : scales.x.getPixelForValue(idx);
+    if (!Number.isFinite(rawX) || !label) {
+      if (pill) pill.style.opacity = '0';
+      return;
+    }
+
+    const pal = getPalette();
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = pal.crosshair;
+    ctx.lineWidth = 1;
+    ctx.moveTo(rawX, chartArea.top);
+    ctx.lineTo(rawX, chartArea.bottom);
+    ctx.stroke();
+    ctx.restore();
+
+    if (pill) {
+      pill.textContent = label;
+      const wrapW = canvas.parentElement?.clientWidth || chart.width;
+      const halfW = Math.max(18, (pill.offsetWidth || 44) / 2);
+      const clampedLeft = Math.max(halfW + 2, Math.min(wrapW - halfW - 2, rawX));
+      pill.style.left = `${clampedLeft}px`;
+      pill.style.top = `${chartArea.bottom + 4}px`;
+      pill.style.opacity = '1';
+    }
+  },
+};
 
 function getReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function drawRoundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
+const MIN_ZOOM_WINDOW = 4;
+const chartZoomStore = {
+  trendChart: { sig: '', startIdx: 0, endIdx: 0, total: 0, full: null, applyFn: null, pinch: null, pan: null },
+  timePatternChart: { sig: '', startIdx: 0, endIdx: 0, total: 0, full: null, applyFn: null, pinch: null, pan: null },
+};
+
+function isChartZoomed(st) {
+  return Boolean(st && st.total > MIN_ZOOM_WINDOW && (st.startIdx > 0 || st.endIdx < st.total - 1));
 }
 
-// Custom plugin: Vertical hairline crosshair + pure monochrome white active X-axis pill
-const activePillPlugin = {
-  id: 'activeXAxisPill',
-  afterDatasetsDraw(chart) {
-    const opts = chart.options?.plugins?.activeXAxisPill;
-    if (!opts?.enabled) return;
-    const { ctx, scales, chartArea } = chart;
-    const xScale = scales?.x;
-    if (!xScale || !chartArea || !chart.data?.labels?.length) return;
+function getTouchDist(t1, t2) {
+  return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+}
 
-    const activeEls = chart.getActiveElements?.() || [];
-    const fallbackIdx =
-      typeof opts.defaultIndex === 'number' && opts.defaultIndex >= 0 && opts.defaultIndex < chart.data.labels.length
-        ? opts.defaultIndex
-        : chart.data.labels.length - 1;
-    const idx = activeEls.length ? activeEls[0].index : fallbackIdx;
-    const label = String(chart.data.labels[idx] || '');
-    if (!label) return;
+function ensureZoomResetBtn(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  const wrap = canvas?.parentElement;
+  if (!wrap) return null;
+  let btn = wrap.querySelector(':scope > .chart-zoom-reset');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chart-zoom-reset is-hidden';
+    btn.textContent = 'Reset 1×';
+    btn.setAttribute('aria-label', 'Reset zoom grafik');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const st = chartZoomStore[canvasId];
+      if (!st || !st.applyFn) return;
+      st.startIdx = 0;
+      st.endIdx = Math.max(0, st.total - 1);
+      st.applyFn(false);
+    });
+    wrap.appendChild(btn);
+  }
+  return btn;
+}
 
-    const xPos = xScale.getPixelForValue(idx);
-    if (!Number.isFinite(xPos)) return;
-    const pal = getPalette();
+function syncZoomResetBtn(canvasId) {
+  const btn = ensureZoomResetBtn(canvasId);
+  if (!btn) return;
+  const zoomed = isChartZoomed(chartZoomStore[canvasId]);
+  btn.classList.toggle('is-hidden', !zoomed);
+}
 
-    // Subtle vertical hairline guide strictly clipped inside chartArea
-    if (chart.config.type === 'line') {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
-      ctx.clip();
-      ctx.strokeStyle = pal.crosshair;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(xPos, chartArea.top);
-      ctx.lineTo(xPos, chartArea.bottom);
-      ctx.stroke();
-      ctx.restore();
+function hideTrendPill(canvasId) {
+  if (canvasId !== 'trendChart') return;
+  const existingPill = document.getElementById('trendChart')?.parentElement?.querySelector(':scope > .trend-x-pill');
+  if (existingPill) existingPill.style.opacity = '0';
+}
+
+function attachChartZoom(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || canvas.dataset.zoomBound === '1') return;
+  canvas.dataset.zoomBound = '1';
+  canvas.dataset.chartZoom = 'true';
+  canvas.style.touchAction = 'pan-y';
+
+  const st = chartZoomStore[canvasId];
+  if (!st) return;
+
+  const hideActiveTooltip = () => {
+    const ch = state.charts[canvasId];
+    if (ch?.tooltip?.setActiveElements) {
+      ch.setActiveElements([]);
+      ch.tooltip.setActiveElements([], { x: 0, y: 0 });
     }
+    hideTrendPill(canvasId);
+  };
 
-    // Active rounded pill on X-axis (f4f4f5 dark mode / 09090b light mode)
-    ctx.save();
-    ctx.font = '600 10px Inter, system-ui, sans-serif';
-    const textW = ctx.measureText(label).width;
-    const padX = 8;
-    const pillW = Math.min(chartArea.right - chartArea.left, textW + padX * 2);
-    const pillH = 20;
-    const clampedX = Math.max(chartArea.left + pillW / 2, Math.min(chart.width - pillW / 2 - 2, xPos));
-    const pillY = chartArea.bottom + 6;
+  canvas.addEventListener(
+    'touchstart',
+    (e) => {
+      if (st.total <= MIN_ZOOM_WINDOW) return;
+      if (e.touches.length === 2) {
+        const rect = canvas.getBoundingClientRect();
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+        const chartArea = state.charts[canvasId]?.chartArea;
+        const areaLeft = chartArea ? chartArea.left : 0;
+        const areaW = chartArea ? Math.max(1, chartArea.width) : Math.max(1, rect.width);
+        const centerRatio = Math.max(0, Math.min(1, (midX - areaLeft) / areaW));
+        st.pinch = {
+          startDist: Math.max(14, getTouchDist(e.touches[0], e.touches[1])),
+          startIdx: st.startIdx,
+          endIdx: st.endIdx,
+          centerRatio,
+        };
+        st.pan = null;
+        hideActiveTooltip();
+      } else if (e.touches.length === 1 && isChartZoomed(st)) {
+        st.pan = {
+          startX: e.touches[0].clientX,
+          startY: e.touches[0].clientY,
+          startIdx: st.startIdx,
+          endIdx: st.endIdx,
+          lockedAxis: null,
+        };
+      }
+    },
+    { passive: true }
+  );
 
-    drawRoundRect(ctx, clampedX - pillW / 2, pillY, pillW, pillH, 999);
-    ctx.fillStyle = pal.accent;
-    ctx.fill();
+  canvas.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches.length === 2 && st.pinch && st.total > MIN_ZOOM_WINDOW && st.applyFn) {
+        e.preventDefault();
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        const scale = dist / st.pinch.startDist;
+        const origLen = st.pinch.endIdx - st.pinch.startIdx + 1;
+        const newLen = Math.max(MIN_ZOOM_WINDOW, Math.min(st.total, Math.round(origLen / scale)));
+        const centerIdx = st.pinch.startIdx + origLen * st.pinch.centerRatio;
+        let nextStart = Math.round(centerIdx - newLen * st.pinch.centerRatio);
+        nextStart = Math.max(0, Math.min(st.total - newLen, nextStart));
+        const nextEnd = nextStart + newLen - 1;
+        if (nextStart !== st.startIdx || nextEnd !== st.endIdx) {
+          st.startIdx = nextStart;
+          st.endIdx = nextEnd;
+          hideActiveTooltip();
+          st.applyFn(true);
+        }
+        return;
+      }
 
-    ctx.fillStyle = pal.accentFg;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, clampedX, pillY + pillH / 2 + 0.5);
-    ctx.restore();
-  },
-};
+      if (e.touches.length === 1 && st.pan && isChartZoomed(st) && st.applyFn) {
+        const dx = e.touches[0].clientX - st.pan.startX;
+        const dy = e.touches[0].clientY - st.pan.startY;
+        if (!st.pan.lockedAxis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+          st.pan.lockedAxis = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'x' : 'y';
+        }
+        if (st.pan.lockedAxis === 'x') {
+          e.preventDefault();
+          const winLen = st.pan.endIdx - st.pan.startIdx + 1;
+          const ch = state.charts[canvasId];
+          const chartW = Math.max(120, ch?.chartArea?.width || canvas.clientWidth || 300);
+          const pxPerIdx = chartW / Math.max(1, winLen - 1);
+          const shift = Math.round(-dx / pxPerIdx);
+          const nextStart = Math.max(0, Math.min(st.total - winLen, st.pan.startIdx + shift));
+          const nextEnd = nextStart + winLen - 1;
+          if (nextStart !== st.startIdx || nextEnd !== st.endIdx) {
+            st.startIdx = nextStart;
+            st.endIdx = nextEnd;
+            hideActiveTooltip();
+            st.applyFn(true);
+          }
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  const endTouch = (e) => {
+    if (!e.touches || e.touches.length < 2) st.pinch = null;
+    if (!e.touches || e.touches.length === 0) st.pan = null;
+  };
+  canvas.addEventListener('touchend', endTouch, { passive: true });
+  canvas.addEventListener('touchcancel', endTouch, { passive: true });
+}
 
 export function setChart(id, config) {
   if (state.charts[id]) {
@@ -234,133 +378,109 @@ export function renderTrendChart(data) {
 
   const reduced = getReducedMotion();
   const isSinglePoint = keys.length <= 1;
-  const barThicknessMax = isSinglePoint ? 42 : keys.length <= 4 ? 36 : 26;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+
+  const makeGradientFill = (topColor) => (ctx) => {
+    const { ctx: c, chartArea } = ctx.chart;
+    if (!chartArea) return topColor;
+    const grad = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+    grad.addColorStop(0, topColor);
+    grad.addColorStop(1, pal.areaBot);
+    return grad;
+  };
+
+  const basePointOpts = {
+    tension: 0.32,
+    pointRadius: isSinglePoint ? 5 : 0,
+    pointHoverRadius: 4.5,
+    pointHitRadius: 18,
+    pointBackgroundColor: pal.accent,
+    pointBorderColor: pal.surface,
+    pointBorderWidth: isSinglePoint ? 2 : 0,
+    pointHoverBackgroundColor: pal.pointHoverBg,
+    pointHoverBorderColor: pal.pointHoverBorder,
+    pointHoverBorderWidth: 4,
+    clip: true,
+  };
+
   let datasets = [];
   let legendItems = [];
   let isCurr = false;
-  let type = 'bar';
-  let stacked = false;
 
   if (state.trendMetric === 'commission') {
     isCurr = true;
-    stacked = true;
-    const cPaid = pal.isDark ? 'rgba(52, 211, 153, 0.58)' : 'rgba(21, 128, 61, 0.58)';
-    const cPaidHov = pal.isDark ? 'rgba(52, 211, 153, 0.85)' : 'rgba(21, 128, 61, 0.85)';
-    const cPend = pal.isDark ? 'rgba(96, 165, 250, 0.44)' : 'rgba(3, 105, 161, 0.44)';
-    const cPendHov = pal.isDark ? 'rgba(96, 165, 250, 0.74)' : 'rgba(3, 105, 161, 0.74)';
-    const cLost = pal.isDark ? 'rgba(244, 63, 94, 0.36)' : 'rgba(190, 18, 60, 0.36)';
-    const cLostHov = pal.isDark ? 'rgba(244, 63, 94, 0.66)' : 'rgba(190, 18, 60, 0.66)';
+    const cPaid = pal.accent;
+    const cPend = pal.isDark ? 'rgba(96, 165, 250, 0.7)' : 'rgba(37, 99, 235, 0.68)';
+    const cLost = pal.isDark ? 'rgba(244, 63, 94, 0.55)' : 'rgba(225, 29, 72, 0.55)';
 
     legendItems = [
-      { label: 'Sudah Dibayar', color: cPaidHov },
-      { label: 'Proses / Belum', color: cPendHov },
-      { label: 'Batal / Ditahan', color: cLostHov },
+      { label: 'Sudah Dibayar', color: cPaid, dashed: false },
+      { label: 'Proses / Belum', color: cPend, dashed: false },
+      { label: 'Batal / Ditahan', color: cLost, dashed: true },
     ];
 
     datasets = [
       {
         label: 'Sudah Dibayar',
         data: keys.map((k) => Math.round(buckets.get(k).paid)),
-        backgroundColor: cPaid,
-        hoverBackgroundColor: cPaidHov,
-        borderColor: pal.surface,
-        borderWidth: 1,
-        borderRadius: 4,
-        borderSkipped: 'bottom',
-        maxBarThickness: barThicknessMax,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        clip: true,
+        borderColor: cPaid,
+        borderWidth: 1.75,
+        fill: !isSinglePoint,
+        backgroundColor: makeGradientFill(pal.areaTopSoft),
+        ...basePointOpts,
+        pointBackgroundColor: cPaid,
       },
       {
         label: 'Proses / Belum',
         data: keys.map((k) => Math.round(buckets.get(k).pending)),
-        backgroundColor: cPend,
-        hoverBackgroundColor: cPendHov,
-        borderColor: pal.surface,
-        borderWidth: 1,
-        borderRadius: 4,
-        borderSkipped: 'bottom',
-        maxBarThickness: barThicknessMax,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        clip: true,
+        borderColor: cPend,
+        borderWidth: 1.25,
+        fill: false,
+        ...basePointOpts,
+        pointBackgroundColor: cPend,
+        pointHoverBackgroundColor: cPend,
+        pointHoverBorderColor: pal.isDark ? 'rgba(96, 165, 250, 0.30)' : 'rgba(37, 99, 235, 0.28)',
       },
       {
         label: 'Batal / Ditahan',
         data: keys.map((k) => Math.round(buckets.get(k).lost)),
-        backgroundColor: cLost,
-        hoverBackgroundColor: cLostHov,
-        borderColor: pal.surface,
-        borderWidth: 1,
-        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 2, bottomRight: 2 },
-        borderSkipped: 'bottom',
-        maxBarThickness: barThicknessMax,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        clip: true,
-      },
-    ];
-  } else if (state.trendMetric === 'settlement') {
-    isCurr = true;
-    legendItems = [{ label: 'Komisi Cair', color: pal.barHighlight }];
-    datasets = [
-      {
-        label: 'Komisi Cair',
-        data: keys.map((k) => Math.round(buckets.get(k).paid)),
-        backgroundColor: (ctx) => (ctx.dataIndex === peakIdx ? pal.barHighlight : pal.dimBar),
-        hoverBackgroundColor: pal.accent,
-        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-        borderSkipped: 'bottom',
-        maxBarThickness: barThicknessMax,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        clip: true,
-      },
-    ];
-  } else if (state.trendMetric === 'gmv' || state.trendMetric === 'units') {
-    isCurr = state.trendMetric === 'gmv';
-    type = 'line';
-    legendItems = [{ label: isCurr ? 'GMV' : 'Unit Terjual', color: pal.accent }];
-    datasets = [
-      {
-        label: isCurr ? 'GMV' : 'Unit',
-        data: keys.map((k) => (isCurr ? Math.round(buckets.get(k).gmv) : buckets.get(k).units)),
-        borderColor: pal.accent,
-        borderWidth: 1.75,
-        fill: !isSinglePoint,
-        backgroundColor: (ctx) => {
-          const { chart } = ctx;
-          const { ctx: c, chartArea } = chart;
-          if (!chartArea) return pal.areaTop;
-          const grad = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-          grad.addColorStop(0, pal.areaTop);
-          grad.addColorStop(1, pal.areaBot);
-          return grad;
-        },
-        tension: 0.34,
-        pointRadius: (ctx) => (isSinglePoint || ctx.dataIndex === peakIdx ? 4.5 : 0),
-        pointHoverRadius: 5.5,
-        pointBackgroundColor: pal.accent,
-        pointBorderColor: pal.surface,
-        pointBorderWidth: 2,
-        clip: true,
+        borderColor: cLost,
+        borderWidth: 1.25,
+        borderDash: [4, 4],
+        fill: false,
+        ...basePointOpts,
+        pointBackgroundColor: cLost,
+        pointHoverBackgroundColor: cLost,
+        pointHoverBorderColor: pal.isDark ? 'rgba(244, 63, 94, 0.28)' : 'rgba(225, 29, 72, 0.25)',
       },
     ];
   } else {
-    legendItems = [{ label: 'Pesanan Unik', color: pal.barHighlight }];
+    let label = 'Pesanan Unik';
+    let seriesData = keys.map((k) => buckets.get(k).orders.size);
+    if (state.trendMetric === 'settlement') {
+      isCurr = true;
+      label = 'Komisi Cair';
+      seriesData = keys.map((k) => Math.round(buckets.get(k).paid));
+    } else if (state.trendMetric === 'gmv') {
+      isCurr = true;
+      label = 'GMV';
+      seriesData = keys.map((k) => Math.round(buckets.get(k).gmv));
+    } else if (state.trendMetric === 'units') {
+      isCurr = false;
+      label = 'Unit Terjual';
+      seriesData = keys.map((k) => buckets.get(k).units);
+    }
+
+    legendItems = [{ label, color: pal.accent, dashed: false }];
     datasets = [
       {
-        label: 'Pesanan Unik',
-        data: keys.map((k) => buckets.get(k).orders.size),
-        backgroundColor: (ctx) => (ctx.dataIndex === peakIdx ? pal.barHighlight : pal.dimBar),
-        hoverBackgroundColor: pal.accent,
-        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-        borderSkipped: 'bottom',
-        maxBarThickness: barThicknessMax,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        clip: true,
+        label,
+        data: seriesData,
+        borderColor: pal.accent,
+        borderWidth: 1.75,
+        fill: !isSinglePoint,
+        backgroundColor: makeGradientFill(pal.areaTop),
+        ...basePointOpts,
       },
     ];
   }
@@ -369,67 +489,126 @@ export function renderTrendChart(data) {
   const legendEl = document.getElementById('trendLegend');
   if (legendEl) {
     legendEl.innerHTML = legendItems
-      .map(
-        (it) =>
-          `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${it.color}"></span><span>${escapeHtml(it.label)}</span></span>`
+      .map((it) =>
+        it.dashed
+          ? `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="w-3 border-t-[1.5px] border-dashed shrink-0" style="border-color:${it.color}"></span><span>${escapeHtml(it.label)}</span></span>`
+          : `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${it.color}"></span><span>${escapeHtml(it.label)}</span></span>`
       )
       .join('');
   }
 
-  setChart('trendChart', {
-    type,
-    data: { labels, datasets },
-    plugins: [activePillPlugin],
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      clip: true,
-      layout: { padding: { top: 8, right: 10, bottom: 14, left: 6 } },
-      interaction: { mode: 'index', intersect: false },
-      animation: reduced
-        ? false
-        : {
-            duration: 540,
-            easing: 'easeOutQuart',
-            delay: (ctx) => (ctx.type === 'data' && ctx.mode === 'default' ? Math.min(260, ctx.dataIndex * 18) : 0),
-          },
-      plugins: {
-        activeXAxisPill: { enabled: labels.length > 0, defaultIndex: peakIdx },
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: ${isCurr ? formatIDR(ctx.parsed.y) : formatNum(ctx.parsed.y)}`,
-          },
-        },
-      },
-      scales: {
-        x: {
-          stacked,
-          grid: { display: false },
-          border: { display: false },
-          ticks: {
-            font: { size: 10, family: 'Inter, system-ui, sans-serif' },
-            maxRotation: 0,
-            autoSkipPadding: 14,
+  // Reset HTML pill overlay on re-render so switching granularity never leaves a stale pill
+  hideTrendPill('trendChart');
+
+  const f = state.filters || {};
+  const sig = `${state.trendMetric}|${state.trendGranularity}|${f.dateFrom || ''}|${f.dateTo || ''}|${f.status || ''}|${f.shop || ''}|${f.contentType || ''}|${labels.length}|${keys[0] || ''}|${keys[keys.length - 1] || ''}`;
+  const st = chartZoomStore.trendChart;
+  if (st.sig !== sig) {
+    st.sig = sig;
+    st.total = labels.length;
+    st.startIdx = 0;
+    st.endIdx = Math.max(0, labels.length - 1);
+  } else {
+    st.total = labels.length;
+    st.startIdx = Math.max(0, Math.min(st.startIdx, Math.max(0, st.total - 1)));
+    st.endIdx = Math.max(st.startIdx, Math.min(st.endIdx, Math.max(0, st.total - 1)));
+  }
+  st.full = { labels, datasets, isCurr };
+
+  const applyTrendSlice = (isGesture) => {
+    const s = st.startIdx;
+    const e = st.endIdx;
+    const sliceLabels = st.full.labels.slice(s, e + 1);
+    const sliceSingle = sliceLabels.length <= 1;
+    const sliceDatasets = st.full.datasets.map((ds) => ({
+      ...ds,
+      data: ds.data.slice(s, e + 1),
+      pointRadius: sliceSingle ? 5 : 0,
+      pointBorderWidth: sliceSingle ? 2 : 0,
+      fill: sliceSingle ? false : ds.fill,
+    }));
+    syncZoomResetBtn('trendChart');
+
+    const existing = state.charts.trendChart;
+    if (isGesture && existing) {
+      existing.data.labels = sliceLabels;
+      existing.data.datasets.forEach((ds, i) => {
+        if (!sliceDatasets[i]) return;
+        ds.data = sliceDatasets[i].data;
+        ds.pointRadius = sliceDatasets[i].pointRadius;
+        ds.pointBorderWidth = sliceDatasets[i].pointBorderWidth;
+        ds.fill = sliceDatasets[i].fill;
+      });
+      existing.update('none');
+      return;
+    }
+
+    setChart('trendChart', {
+      type: 'line',
+      data: { labels: sliceLabels, datasets: sliceDatasets },
+      plugins: [trendCrosshairPlugin],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        clip: true,
+        layout: { padding: { top: 10, right: 10, bottom: 8, left: 4 } },
+        interaction: { mode: 'index', intersect: false },
+        animation: reduced
+          ? false
+          : {
+              duration: 520,
+              easing: 'easeOutQuart',
+            },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: pal.tooltipBg,
+            borderColor: pal.tooltipBorder,
+            borderWidth: 1,
+            titleColor: pal.tooltipMuted,
+            bodyColor: pal.tooltipText,
             padding: 10,
+            cornerRadius: 10,
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${st.full.isCurr ? formatIDR(ctx.parsed.y) : formatNum(ctx.parsed.y)}`,
+            },
           },
         },
-        y: {
-          stacked,
-          beginAtZero: true,
-          grace: '12%',
-          border: { display: false },
-          grid: {},
-          ticks: {
-            padding: 8,
-            font: { size: 10, family: 'JetBrains Mono, Inter, monospace' },
-            maxTicksLimit: 5,
-            callback: (v) => (isCurr ? formatCompactIDR(v) : formatNum(v)),
+        scales: {
+          x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: {
+              color: pal.tickColor,
+              font: { size: 11, family: 'Inter, system-ui, sans-serif' },
+              maxRotation: 0,
+              autoSkip: true,
+              autoSkipPadding: 14,
+              maxTicksLimit: isMobile ? 6 : 7,
+              padding: 8,
+            },
+          },
+          y: {
+            beginAtZero: true,
+            grace: '12%',
+            border: { display: false },
+            grid: { color: pal.gridColor },
+            ticks: {
+              color: pal.tickColor,
+              padding: 8,
+              font: { size: 11, family: 'JetBrains Mono, Inter, monospace' },
+              maxTicksLimit: 5,
+              callback: (v) => (st.full.isCurr ? formatCompactIDR(v) : formatNum(v)),
+            },
           },
         },
       },
-    },
-  });
+    });
+  };
+
+  st.applyFn = applyTrendSlice;
+  attachChartZoom('trendChart');
+  applyTrendSlice(false);
 }
 
 export function renderStatusBreakdown(data) {
@@ -502,69 +681,75 @@ export function renderTimePatternChart(data) {
   const pal = getPalette();
   const badge = document.getElementById('peakTimeBadge');
   const reduced = getReducedMotion();
+  const isHour = state.timePatternMode === 'hour';
 
-  if (state.timePatternMode === 'hour') {
-    const hours = new Array(24).fill(0);
+  let labels;
+  let values;
+  let maxV = 0;
+  if (isHour) {
+    values = new Array(24).fill(0);
     data.forEach((r) => {
-      if (r.orderDate) hours[r.orderDate.getHours()] += r.units;
+      if (r.orderDate) values[r.orderDate.getHours()] += r.units;
     });
-    const maxV = Math.max(...hours);
-    const peak = hours.indexOf(maxV);
+    labels = values.map((_, h) => `${String(h).padStart(2, '0')}`);
+    maxV = Math.max(...values);
+    const peak = values.indexOf(maxV);
     if (badge) badge.textContent = maxV > 0 ? `Pukul ${String(peak).padStart(2, '0')}:00 (${formatNum(maxV)} unit)` : '-';
-    setChart('timePatternChart', {
-      type: 'bar',
-      data: {
-        labels: hours.map((_, h) => `${String(h).padStart(2, '0')}`),
-        datasets: [
-          {
-            label: 'Unit',
-            data: hours,
-            backgroundColor: hours.map((v) => (v === maxV && v > 0 ? pal.accent : pal.dimBar)),
-            hoverBackgroundColor: pal.accent,
-            borderRadius: 3,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: reduced
-          ? false
-          : {
-              duration: 500,
-              easing: 'easeOutQuart',
-              delay: (ctx) => (ctx.type === 'data' && ctx.mode === 'default' ? Math.min(280, ctx.dataIndex * 12) : 0),
-            },
-        plugins: {
-          legend: { display: false },
-          tooltip: { callbacks: { title: (it) => `Pukul ${it[0].label}:00`, label: (ctx) => `${formatNum(ctx.parsed.y)} unit` } },
-        },
-        scales: {
-          x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 12 } },
-          y: { beginAtZero: true, border: { display: false }, grid: {}, ticks: { font: { size: 10 }, maxTicksLimit: 5 } },
-        },
-      },
-    });
   } else {
-    const days = new Array(7).fill(0);
-    const names = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    values = new Array(7).fill(0);
+    labels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     data.forEach((r) => {
-      if (r.orderDate) days[(r.orderDate.getDay() + 6) % 7] += r.units;
+      if (r.orderDate) values[(r.orderDate.getDay() + 6) % 7] += r.units;
     });
-    const maxV = Math.max(...days);
-    const peak = days.indexOf(maxV);
-    if (badge) badge.textContent = maxV > 0 ? `Hari ${names[peak]} (${formatNum(maxV)} unit)` : '-';
+    maxV = Math.max(...values);
+    const peak = values.indexOf(maxV);
+    if (badge) badge.textContent = maxV > 0 ? `Hari ${labels[peak]} (${formatNum(maxV)} unit)` : '-';
+  }
+
+  const bgColors = values.map((v) => (v === maxV && v > 0 ? pal.accent : pal.dimBar));
+  const f = state.filters || {};
+  const sig = `${state.timePatternMode}|${f.dateFrom || ''}|${f.dateTo || ''}|${f.status || ''}|${f.shop || ''}|${f.contentType || ''}|${data.length}`;
+  const st = chartZoomStore.timePatternChart;
+  if (st.sig !== sig) {
+    st.sig = sig;
+    st.total = labels.length;
+    st.startIdx = 0;
+    st.endIdx = Math.max(0, labels.length - 1);
+  } else {
+    st.total = labels.length;
+    st.startIdx = Math.max(0, Math.min(st.startIdx, Math.max(0, st.total - 1)));
+    st.endIdx = Math.max(st.startIdx, Math.min(st.endIdx, Math.max(0, st.total - 1)));
+  }
+  st.full = { labels, values, bgColors, isHour };
+
+  const applyTimeSlice = (isGesture) => {
+    const s = st.startIdx;
+    const e = st.endIdx;
+    const sLabels = st.full.labels.slice(s, e + 1);
+    const sValues = st.full.values.slice(s, e + 1);
+    const sColors = st.full.bgColors.slice(s, e + 1);
+    syncZoomResetBtn('timePatternChart');
+
+    const existing = state.charts.timePatternChart;
+    if (isGesture && existing) {
+      existing.data.labels = sLabels;
+      existing.data.datasets[0].data = sValues;
+      existing.data.datasets[0].backgroundColor = sColors;
+      existing.update('none');
+      return;
+    }
+
     setChart('timePatternChart', {
       type: 'bar',
       data: {
-        labels: names,
+        labels: sLabels,
         datasets: [
           {
             label: 'Unit',
-            data: days,
-            backgroundColor: days.map((v) => (v === maxV && v > 0 ? pal.accent : pal.dimBar)),
+            data: sValues,
+            backgroundColor: sColors,
             hoverBackgroundColor: pal.accent,
-            borderRadius: 5,
+            borderRadius: st.full.isHour ? 3 : 5,
           },
         ],
       },
@@ -576,19 +761,34 @@ export function renderTimePatternChart(data) {
           : {
               duration: 500,
               easing: 'easeOutQuart',
-              delay: (ctx) => (ctx.type === 'data' && ctx.mode === 'default' ? Math.min(260, ctx.dataIndex * 28) : 0),
+              delay: (ctx) =>
+                ctx.type === 'data' && ctx.mode === 'default'
+                  ? Math.min(st.full.isHour ? 280 : 260, ctx.dataIndex * (st.full.isHour ? 12 : 28))
+                  : 0,
             },
         plugins: {
           legend: { display: false },
-          tooltip: { callbacks: { label: (ctx) => `${formatNum(ctx.parsed.y)} unit` } },
+          tooltip: {
+            callbacks: st.full.isHour
+              ? { title: (it) => `Pukul ${it[0].label}:00`, label: (ctx) => `${formatNum(ctx.parsed.y)} unit` }
+              : { label: (ctx) => `${formatNum(ctx.parsed.y)} unit` },
+          },
         },
         scales: {
-          x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 10 } } },
+          x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: st.full.isHour ? { font: { size: 10 }, maxTicksLimit: 12 } : { font: { size: 10 } },
+          },
           y: { beginAtZero: true, border: { display: false }, grid: {}, ticks: { font: { size: 10 }, maxTicksLimit: 5 } },
         },
       },
     });
-  }
+  };
+
+  st.applyFn = applyTimeSlice;
+  attachChartZoom('timePatternChart');
+  applyTimeSlice(false);
 }
 
 export function renderTopProductsChart(prods, metric) {

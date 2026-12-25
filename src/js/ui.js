@@ -85,8 +85,31 @@ function setUploadCtaTone(hasData) {
   const btn = document.getElementById('btnUploadTrigger');
   if (!btn) return;
   btn.className = hasData
-    ? 'inline-flex items-center gap-1.5 h-[34px] px-3 rounded-lg text-xs font-semibold btn-primary shrink-0'
-    : 'hidden items-center gap-1.5 h-[34px] px-3 rounded-lg text-xs font-semibold btn-primary shrink-0';
+    ? 'inline-flex items-center justify-center w-[34px] h-[34px] md:w-auto md:px-3 md:gap-1.5 rounded-lg text-xs font-semibold btn-upload-header shrink-0'
+    : 'hidden items-center justify-center w-[34px] h-[34px] md:w-auto md:px-3 md:gap-1.5 rounded-lg text-xs font-semibold btn-upload-header shrink-0';
+}
+
+function syncMobileMenuSheetState() {
+  const repActions = document.getElementById('mSheetReportActions');
+  const resetWrap = document.getElementById('mSheetResetWrap');
+  const srcDot = document.getElementById('aiMobDot');
+  const dstDot = document.getElementById('mSheetAiDot');
+  if (repActions) repActions.classList.toggle('hidden', !state.hasData);
+  if (resetWrap) resetWrap.classList.toggle('hidden', !state.hasData);
+  if (srcDot && dstDot) dstDot.className = `${srcDot.className} shrink-0`;
+}
+
+function formatCompactMobileRange(fromIso, toIso) {
+  const d1 = parseDateValue(fromIso);
+  const d2 = parseDateValue(toIso);
+  if (!d1 || !d2) return `${formatDateDisplay(d1)} – ${formatDateDisplay(d2)}`;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const p1 = String(d1.getDate()).padStart(2, '0');
+  const p2 = String(d2.getDate()).padStart(2, '0');
+  if (d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth()) {
+    return `${p1}–${p2} ${months[d1.getMonth()]}`;
+  }
+  return `${p1} ${months[d1.getMonth()]} – ${p2} ${months[d2.getMonth()]}`;
 }
 
 function copyTextToClipboard(text, label = 'Teks') {
@@ -893,9 +916,10 @@ export function syncFilterInputs() {
   if (f.contentType !== 'ALL') parts.push(f.contentType);
   const mText = document.getElementById('mobileFilterText');
   if (mText) {
+    const countTxt = `${formatNum(state.filteredRecords.length)} baris`;
     mText.textContent = parts.length
-      ? parts.join(' • ')
-      : `${formatNum(state.filteredRecords.length)} baris • ${formatDateDisplay(parseDateValue(f.dateFrom))} – ${formatDateDisplay(parseDateValue(f.dateTo))}`;
+      ? `${parts.join(' • ')} • ${countTxt}`
+      : `${formatCompactMobileRange(f.dateFrom, f.dateTo)} • ${countTxt}`;
   }
 }
 
@@ -1001,9 +1025,10 @@ export function activateReport(headers, matrix, fileName, colMapOverride = null,
     });
     const mas = document.getElementById('mobileActionStrip');
     if (mas) {
-      mas.classList.remove('hidden');
-      mas.classList.add('block', 'md:hidden');
+      mas.classList.add('hidden');
+      mas.classList.remove('block', 'md:hidden');
     }
+    syncMobileMenuSheetState();
 
     const period =
       state.filters.dateFrom && state.filters.dateTo
@@ -1052,6 +1077,7 @@ export function executeFullReset() {
     mas.classList.add('hidden');
     mas.classList.remove('block', 'md:hidden');
   }
+  syncMobileMenuSheetState();
   setHeaderSubtitleText('Belum ada laporan aktif');
   setUploadCtaTone(false);
   document.getElementById('headerStatusBadge').textContent = 'Mode Kosong • Siap Upload';
@@ -1159,6 +1185,26 @@ export function bindEvents() {
     document.getElementById('exportScopeText').textContent = `${formatNum(state.filteredRecords.length)} baris • ${state.filters.dateFrom || '-'} s/d ${state.filters.dateTo || '-'}`;
     toggleModal('exportModal', true);
   });
+
+  // Mobile overflow menu bottom sheet (proxies straight to original IDs, zero duplicates)
+  document.getElementById('btnMobMore')?.addEventListener('click', () => {
+    syncMobileMenuSheetState();
+    toggleModal('mobileMenuModal', true);
+  });
+  document.getElementById('btnCloseMobileMenu')?.addEventListener('click', () => toggleModal('mobileMenuModal', false));
+  document.getElementById('mobileMenuModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'mobileMenuModal') toggleModal('mobileMenuModal', false);
+  });
+  const bindSheetProxy = (proxyId, targetId) => {
+    document.getElementById(proxyId)?.addEventListener('click', () => {
+      toggleModal('mobileMenuModal', false);
+      setTimeout(() => document.getElementById(targetId)?.click(), 80);
+    });
+  };
+  bindSheetProxy('mSheetAi', 'btnOpenAiSettingsMob');
+  bindSheetProxy('mSheetMapping', 'btnMobMapping');
+  bindSheetProxy('mSheetExport', 'btnMobExport');
+  bindSheetProxy('mSheetReset', 'btnMobReset');
   document.getElementById('btnCancelReset')?.addEventListener('click', () => toggleModal('resetModal', false));
   document.getElementById('btnConfirmReset')?.addEventListener('click', executeFullReset);
   document.getElementById('resetModal')?.addEventListener('click', (e) => {

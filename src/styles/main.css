@@ -12,6 +12,7 @@
 /* ========================================================= */
 :root {
   --header-h: 56px;
+  --bottom-nav-h: 64px;
   --bg-canvas: #F6F6F7;
   --bg-sidebar: #EFEFF1;
   --bg-surface: #FFFFFF;
@@ -104,15 +105,22 @@ html {
   -webkit-tap-highlight-color: transparent;
   overflow-x: clip;
   background-color: var(--bg-canvas);
+  color-scheme: light;
+  touch-action: pan-x pan-y;
+}
+html.dark {
+  color-scheme: dark;
 }
 
 body {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   font-family: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   overflow-x: clip;
+  touch-action: pan-x pan-y;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
@@ -147,6 +155,22 @@ select,
 
 /* Ensure copy buttons, icons, and modal chrome never get accidentally selected */
 button,
+a,
+[role="button"],
+summary,
+.copy-id-btn,
+.mob-tab,
+.desk-tab,
+.preset-btn,
+.gran-btn,
+.time-btn,
+.radar-filter-btn,
+.ai-speed-toggle-btn,
+.chart-zoom-reset {
+  touch-action: manipulation;
+}
+
+button,
 [role="button"],
 header,
 aside,
@@ -163,27 +187,169 @@ canvas,
   -webkit-touch-callout: none;
 }
 
-/* Safe-area bottom clearance on mobile so content never hides behind bottom nav */
+canvas,
+#trendChart {
+  background-color: transparent !important;
+}
+
+#trendChart,
+#timePatternChart,
+#timeChart {
+  touch-action: pan-y;
+}
+
+.chart-zoom-reset {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 6;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  background-color: #FFFFFF;
+  color: #09090B;
+  border: 1px solid rgba(9, 9, 11, 0.14);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+html.dark .chart-zoom-reset {
+  background-color: #18181C;
+  color: #F4F4F5;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.chart-zoom-reset:active {
+  transform: scale(0.95);
+}
+.chart-zoom-reset.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.trend-x-pill {
+  position: absolute;
+  z-index: 4;
+  transform: translateX(-50%);
+  background-color: #09090b;
+  color: #f4f4f5;
+  border-radius: 999px;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  transition: opacity 0.12s ease;
+}
+html.dark .trend-x-pill {
+  background-color: #f4f4f5;
+  color: #09090b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* Safe-area bottom clearance on mobile so entire footer clears fixed bottom nav */
 .app-body-pad {
-  padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px) + 24px);
+  padding-bottom: calc(var(--bottom-nav-h, 64px) + env(safe-area-inset-bottom, 0px) + 28px);
 }
 @media (max-width: 767px) {
   .app-body-pad {
-    padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px) + 28px);
+    padding-bottom: calc(var(--bottom-nav-h, 64px) + env(safe-area-inset-bottom, 0px) + 28px);
   }
   main {
-    padding-top: 1.25rem !important;
+    padding-top: 0.75rem !important;
   }
   #emptyStateView {
-    scroll-margin-top: calc(var(--header-h, 56px) + env(safe-area-inset-top, 0px) + 12px);
+    scroll-margin-top: calc(var(--header-h, 52px) + env(safe-area-inset-top, 0px) + 12px);
   }
   #emptyDropZone {
-    scroll-margin-top: calc(var(--header-h, 56px) + env(safe-area-inset-top, 0px) + 16px);
+    scroll-margin-top: calc(var(--header-h, 52px) + env(safe-area-inset-top, 0px) + 16px);
+  }
+  /* Quiet mobile KPI badges: minimal 6px dot + muted 10px uppercase label (no capsule borders/fills) */
+  .kpi-status-badge {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    padding: 0 !important;
+    color: var(--text-subtle) !important;
+    font-size: 9.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.04em;
+    border-radius: 0 !important;
+  }
+  #kpiPaidRatePill {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    padding: 0 !important;
+    color: var(--sem-paid) !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 0 !important;
+  }
+  #kpiPaidRatePill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: currentColor;
+    flex-shrink: 0;
+  }
+  /* Flat mobile filter trigger touch hygiene */
+  #mobileFilterBar button {
+    touch-action: manipulation;
+  }
+  /* Solid matte mobile overflow bottom sheet */
+  #mobileMenuModal .glass-modal {
+    background-color: #FFFFFF;
+    border-top-color: var(--border-hairline);
+  }
+  html.dark #mobileMenuModal .glass-modal {
+    background-color: #111114;
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+  /* Quiet mobile header upload icon button */
+  .btn-upload-header {
+    background-color: var(--bg-elevated);
+    color: var(--text-ink);
+    border: 1px solid var(--border-hairline);
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .btn-upload-header:active {
+    transform: scale(0.96);
+  }
+  /* Quiet inline metadata link on mobile Insights strip (desktop keeps pill-paid) */
+  #overviewRecentVideosChip {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    color: var(--text-muted) !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
   }
 }
 @media (min-width: 768px) {
   .app-body-pad {
     padding-bottom: 2.5rem;
+  }
+  .btn-upload-header {
+    background-color: var(--accent-primary);
+    color: var(--accent-primary-fg);
+    border: 1px solid transparent;
+    transition: opacity 0.16s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .btn-upload-header:hover {
+    opacity: 0.88;
+  }
+  .btn-upload-header:active {
+    transform: scale(0.97);
   }
 }
 
@@ -212,7 +378,7 @@ html.dark .brand-mark-box {
 }
 @media (max-width: 767px) {
   :root {
-    --header-h: 54px;
+    --header-h: 52px;
   }
 }
 
@@ -266,6 +432,9 @@ html:not(.dark) .hero-glass {
 
 /* Matte Solid Opaque Sticky Header & Bottom Dock (ZERO bleed-through) */
 .glass-header {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
   background-color: #FFFFFF !important;
   border-bottom: 1px solid var(--border-hairline);
 }
@@ -279,9 +448,14 @@ html.dark .glass-header {
 }
 
 .mobile-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
   background-color: #FFFFFF !important;
   border-top: 1px solid var(--border-hairline);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-top: 6px;
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
 }
 html.dark .mobile-dock {
   background-color: #09090B !important;
@@ -387,7 +561,43 @@ summary:focus-visible {
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
-/* Inputs & Selects Matte Styling */
+/* Inputs & Selects Matte Styling (iOS Safari date/select width containment) */
+input[type="date"],
+select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+input[type="date"],
+#desktopFilterBar select,
+#mobileFilterModal select {
+  width: 100%;
+}
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  line-height: 1.25rem;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.25em;
+}
+/* Prevent iOS Safari auto-zoom on input focus */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
 select option {
   background-color: var(--bg-surface);
   color: var(--text-ink);
@@ -551,7 +761,7 @@ html.dark .feature-anchor-list {
 }
 .mob-active-indicator {
   position: absolute;
-  top: 0;
+  top: -6px;
   left: 0;
   right: auto;
   width: 20%;
