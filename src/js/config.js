@@ -21,7 +21,7 @@ export const SCHEMA_FIELDS = [
   { key: 'indirect', label: 'Pesanan Tidak Langsung', aliases: ['Tidak Langsung', 'Indirect'] },
   { key: 'contentType', label: 'Jenis Konten', aliases: ['Jenis Konten', 'Content Type'] },
   { key: 'contentId', label: 'ID Konten', aliases: ['ID Konten', 'Content ID'] },
-  { key: 'uploadDate', label: 'Upload Date Konten', aliases: ['Upload Date', 'Tanggal Upload', 'Video Upload Date', 'Publish Date'] },
+  { key: 'uploadDate', label: 'Upload Date Konten', aliases: ['Upload Date', 'Tanggal Upload', 'Tgl Upload', 'Waktu Upload', 'Video Upload Date', 'Content Upload Date', 'Publish Date', 'Tanggal Publish', 'Tanggal Unggah', 'Waktu Unggah', 'Post Date', 'Tanggal Posting'] },
   { key: 'rateStd', label: 'Rate Komisi Standar', aliases: ['Standar', 'Standard Commission Rate', 'Rate Komisi'] },
   { key: 'gmv', label: 'GMV', aliases: ['GMV', 'Total Pembayaran', 'Nilai Pesanan'] },
   { key: 'estStd', label: 'Est. Komisi Standar', aliases: ['Perkiraan komisi standar', 'Est. Standard Commission', 'Estimasi komisi'] },

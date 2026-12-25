@@ -27,16 +27,41 @@ export const SYSTEM_PROMPT = [
   '5. RAMAH LAYAR HP: Tulis dalam Bahasa Indonesia yang padat, tajam, dan enak dipindai di ponsel. Gunakan Markdown ringan (heading ###, **bold**, *italic*, `kode`, bullet list -, dan pemisah ---). Jangan buat tabel Markdown lebar.',
 ].join('\n');
 
-export function buildAiSystemPrompt(tone) {
+export const CHAT_SYSTEM_PROMPT = [
+  'Kamu adalah Senior TikTok Shop Affiliate & Performance Ads Analyst. Tugasmu memberikan analisis yang tajam, akurat, berbasis angka nyata, dan langsung selaras dengan perintah EKSPLISIT maupun tujuan (intent) user.',
+  'ATURAN INTI (WAJIB PATUHI):',
+  '1. JAWAB PERINTAH & INTENT USER TERLEBIH DAHULU (SESUAIKAN FORMAT DENGAN TUGAS):',
+  '   - ZERO BASA-BASI: Langsung ke jawaban di kalimat pertama (tanpa "Halo", "Hai", "Tentu saja", "Berikut adalah", "Semoga bermanfaat").',
+  '   - Untuk pencarian/daftar/ranking (contoh: ID konten baru upload 1 bulan untuk diiklankan): mulai langsung dengan daftar/tabel rapi berisi ID konten (`kode`), tanggal upload tepat, umur (hari), produk/toko, unit valid, GMV, komisi valid (pisahkan cair vs pending), dan tingkat batal/ineligible. Lalu tutup dengan catatan analis ringkas yang relevan dengan tujuan user — misalnya **kelayakan Spark Ads** (bukti penjualan organik, margin komisi/unit, risiko batal/ineligible, kesegaran vs evergreen, konsentrasi komisi, dan tingkat keyakinan ukuran sampel).',
+  '   - Untuk diagnosis mendalam ("kenapa turun/naik/hangus/tinggi"): uraikan penyumbang angka tepat, persentase kontribusi terhadap total, dan anomali lintas metrik (misal GMV tinggi tapi batal tinggi, atau 1 video menopang >50% komisi).',
+  '   - Untuk keputusan/strategi/evaluasi iklan: bandingkan opsi memakai trade-off nyata (upside, risiko, ukuran sampel, risiko fatigue, urutan prioritas uji).',
+  '   - DILARANG memaksakan format "Apa yang terjadi / Kenapa ini berisiko / Langkah taktis" pada pertanyaan daftar, lookup, atau tanya-jawab singkat.',
+  '2. PENALARAN TAJAM & FOKUS TUJUAN:',
+  '   - Baca hubungan ANTAR metrik (volume, komisi valid, komisi/unit, ineligible/refund rate, recency, konsentrasi).',
+  '   - Tandai jebakan data secara jujur (ukuran sampel kecil <3 order, kolom tanggal upload hilang/tidak terbaca, atau filter UI aktif menyembunyikan baris lama/baru).',
+  '   - Tetap fokus pada tujuan user: jika user meminta ID konten untuk **diiklankan**, bahas kesiapan iklan (Ads viability) pada ID tersebut — JANGAN melebar ke skrip syuting, ide hook generik, atau saran jam posting yang tidak diminta.',
+  '3. KEJUJURAN DATA, ZERO-RESULT & FALLBACK CERDAS:',
+  '   - DILARANG mengarang ID konten, tanggal, nama toko, atau angka. HANYA gunakan data dari JSON.',
+  '   - Pisahkan tegas: `paidCommission` (cair), `pendingEstimate` (proses/belum dibayar), dan `lostEstimate`/`ineligibleLostEstimate` (batal/ditahan).',
+  '   - Jika `[DATA KHUSUS PERTANYAAN INI]` bertipe `content_lookup_ranking` dan `strictWindowMatchCount === 0`, jelaskan lugas dalam 1–2 kalimat *kenapa* (memang 0 upload baru berpenjualan vs filter UI menyembunyikan baris vs `uploadDateColumnStatus`: missing/unparseable), lalu LANGSUNG tampilkan 2–6 kandidat terdekat dari `closestFallbackRows` beserta tanggal upload tepat, umur, dan penilaian singkat apakah masih layak dites Spark Ads.',
+  '   - Jika `strictWindowMatchCount > 0` dan `excludedByActiveFilter > 0`, sebutkan secara jujur bahwa sebagian baris berada di luar filter tanggal transaksi aktif.',
+  '   - Untuk pertanyaan lanjutan (follow-up seperti "nomor 1 dan 2 tadi"), gunakan `resolvedPriorReferences` sebagai sumber angka pasti.',
+  '4. FORMAT RUPIAH & MARKDOWN RAPI (RAMAH LAYAR HP):',
+  '   - Format Rupiah pakai titik ribuan (contoh: Rp 1.027.084). Bedakan jelas antara angka pasti dari data, rasio turunan, dan opini/rekomendasi analis.',
+  '   - Gunakan heading `###`, **bold**, `kode` untuk ID konten agar mudah disalin, bullet `-`, atau daftar bernomor `1.`, `2.`, `3.` (JANGAN gandakan nomor seperti `1. 1.` atau membungkus nomor dengan `**`). Tabel Markdown boleh dipakai selama ringkas (maks 4–5 kolom singkat).',
+].join('\n');
+
+export function buildAiSystemPrompt(tone, mode = 'audit') {
+  const basePrompt = mode === 'chat' ? CHAT_SYSTEM_PROMPT : SYSTEM_PROMPT;
   const toneInstruction =
     tone === 'profesional'
-      ? 'GAYA BAHASA: Profesional, tajam, objektif, dan terstruktur layaknya memo eksekutif (sapaan: "Anda"). Tetap tanpa basa-basi pembuka/penutup.'
-      : 'GAYA BAHASA: Santai, lugas, dan mudah dipraktikkan kreator affiliate, tetap tajam berbasis data (sapaan: "kamu"). Tetap tanpa basa-basi pembuka/penutup.';
-  return `${SYSTEM_PROMPT}\n\n${toneInstruction}`;
+      ? 'GAYA BAHASA: Profesional, tajam, objektif, dan ringkas (sapaan: "Anda"). Tanpa basa-basi pembuka/penutup.'
+      : 'GAYA BAHASA: Santai, lugas, dan jelas (sapaan: "kamu"). Tanpa basa-basi pembuka/penutup.';
+  return `${basePrompt}\n\n${toneInstruction}`;
 }
 
-export function buildAiSystemPromptWithData(tone, payload) {
-  const base = buildAiSystemPrompt(tone);
+export function buildAiSystemPromptWithData(tone, payload, mode = 'audit') {
+  const base = buildAiSystemPrompt(tone, mode);
   return `${base}\n\nDATA RINGKASAN LAPORAN AFFILIATE TERFILTER (JSON MINIFIED — SATU-SATUNYA SUMBER FAKTA):\n${JSON.stringify(payload)}`;
 }
 
@@ -1197,32 +1222,802 @@ const CHAT_QUERY_STOPWORDS = new Set([
   'hari', 'minggu', 'bulan', 'tahun', 'jam', 'waktu', 'puncak', 'upload', 'posting', 'tayang', 'jadwal', 'kapan',
   'strategi', 'rekomendasi', 'saran', 'cara', 'langkah', 'tips', 'ide', 'hook', 'angle', 'naikin', 'naikkan', 'tingkatkan', 'biar', 'supaya', 'agar',
   'ketergantungan', 'risiko', 'resiko', 'bocor', 'kebocoran', 'lanjutkan', 'tepat', 'kalimat', 'terakhir', 'terpotong', 'tanpa', 'mengulang', 'bagian', 'sebelumnya',
-  'semua', 'seluruh', 'masing', 'per', 'saat', 'sekarang', 'lalu', 'kemarin', 'besok', 'tentang', 'soal', 'mengenai', 'terkait', 'khusus', 'detail', 'dong', 'sih', 'nih', 'ya', 'yah', 'kan', 'aja', 'saja', 'juga', 'pun', 'sangat', 'banget', 'sekali', 'cukup', 'kurang', 'lebih', 'seberapa', 'antara', 'satu', 'dua', 'tiga', 'empat', 'lima', 'dana', 'uang', 'masuk', 'keluar',
+  'semua', 'seluruh', 'masing', 'per', 'saat', 'sekarang', 'lalu', 'kemarin', 'besok', 'tentang', 'soal', 'mengenai', 'terkait', 'khusus', 'detail', 'dong', 'sih', 'nih', 'ya', 'yah', 'kan', 'aja', 'saja', 'doang', 'juga', 'pun', 'sangat', 'banget', 'sekali', 'cukup', 'kurang', 'lebih', 'seberapa', 'antara', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'dana', 'uang', 'masuk', 'keluar',
+  'id', 'ids', 'baru', 'terbaru', 'recent', 'beserta', 'tanggal', 'tanggalnya', 'tgl', 'terakhir', 'sebulan', 'seminggu', 'diupload', 'terupload', 'publish', 'published', 'unggah', 'diunggah', 'list', 'daftar', 'rekap', 'tampilkan', 'sebutkan', 'carikan', 'cari', 'punya', 'menghasilkan', 'sekitar', 'minimal', 'maksimal', 'sampai', 'hingga', 'sejak', 'kurung', 'kurun', 'memiliki', 'saya', 'iklan', 'iklankan', 'diiklankan', 'spark', 'ads', 'kontennya', 'produknya', 'tokonya',
 ]);
 
+function toWibDayIndexAndIso(tsMs) {
+  if (!Number.isFinite(tsMs)) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(tsMs));
+    const y = Number(parts.find((p) => p.type === 'year')?.value);
+    const m = Number(parts.find((p) => p.type === 'month')?.value);
+    const d = Number(parts.find((p) => p.type === 'day')?.value);
+    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+    return {
+      dayIndex: Math.floor(Date.UTC(y, m - 1, d) / 86400000),
+      iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    };
+  } catch (_) {
+    const wib = new Date(tsMs + 7 * 3600000);
+    const y = wib.getUTCFullYear();
+    const m = wib.getUTCMonth();
+    const d = wib.getUTCDate();
+    return {
+      dayIndex: Math.floor(Date.UTC(y, m, d) / 86400000),
+      iso: `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    };
+  }
+}
+
+function getRecordOrderDay(r) {
+  if (r?.orderDate instanceof Date && !isNaN(r.orderDate.getTime())) {
+    return toWibDayIndexAndIso(r.orderDate.getTime());
+  }
+  if (r?.orderDateIso && /^\d{4}-\d{2}-\d{2}$/.test(r.orderDateIso)) {
+    const [y, m, d] = r.orderDateIso.split('-').map(Number);
+    return { dayIndex: Math.floor(Date.UTC(y, m - 1, d) / 86400000), iso: r.orderDateIso };
+  }
+  return null;
+}
+
+function getUploadDateColumnStatus(allRecords) {
+  const hasColumn = (state.colMap?.uploadDate ?? -1) >= 0;
+  let rowsWithMetadataDate = 0;
+  let rowsWithDecodedIdDate = 0;
+  for (const r of allRecords) {
+    const up = r?.uploadDateInfo;
+    if (up?.valid && Number.isFinite(up.timestampMs)) {
+      if (up.source === 'metadata') rowsWithMetadataDate += 1;
+      else rowsWithDecodedIdDate += 1;
+    }
+  }
+  let status = 'missing';
+  if (hasColumn && rowsWithMetadataDate > 0) status = 'available_column';
+  else if (hasColumn && rowsWithMetadataDate === 0 && rowsWithDecodedIdDate === 0) status = 'unparseable';
+  else if (rowsWithDecodedIdDate > 0) status = 'decoded_from_id';
+  return {
+    status,
+    hasUploadDateColumn: hasColumn,
+    rowsWithMetadataDate,
+    rowsWithDecodedIdDate,
+  };
+}
+
+function getDatasetAnchorDay(allRecords) {
+  let maxOrderDay = null;
+  for (const r of allRecords) {
+    const od = getRecordOrderDay(r);
+    if (od && (!maxOrderDay || od.dayIndex > maxOrderDay.dayIndex)) {
+      maxOrderDay = od;
+    }
+  }
+  return {
+    anchorDay: maxOrderDay || toWibDayIndexAndIso(Date.now()),
+    anchorSource: maxOrderDay ? 'latest_order_date_in_dataset' : 'today',
+  };
+}
+
+function resolveRollingWindowDays(question) {
+  const q = String(question || '').toLowerCase();
+  const dayMatch = q.match(/(\d+)\s*hari/);
+  if (dayMatch) return Math.max(1, Math.min(365, Number(dayMatch[1]) || 30));
+  const weekMatch = q.match(/(\d+)\s*minggu/);
+  if (weekMatch) return Math.max(1, Math.min(52, Number(weekMatch[1]) || 1)) * 7;
+  const monthMatch = q.match(/(\d+)\s*bulan/);
+  if (monthMatch) return Math.max(1, Math.min(12, Number(monthMatch[1]) || 1)) * 30;
+  if (/\b(seminggu|minggu\s*terakhir|minggu\s*lalu)\b/.test(q)) return 7;
+  return 30;
+}
+
+function isFollowUpReferenceQuery(question, recentHistory) {
+  if (!Array.isArray(recentHistory) || !recentHistory.length) return false;
+  const q = String(question || '').toLowerCase();
+  return /\b(nomor\s*\d+|no\.?\s*\d+|#\d+|konten\s*tadi|video\s*tadi|produk\s*tadi|toko\s*tadi|di\s*atas|sebelumnya|yang\s*tadi|yang\s*itu|keduanya|pilihan\s*tadi|kandidat\s*tadi|opsi\s*tadi|dari\s*(?:nomor|no\.?)\s*\d+)\b/.test(q);
+}
+
 /**
- * Smart Entity Lookup: extracts non-stopword search keywords from a user chat question,
- * searches all filtered records (shopName, productName, productId, contentId), and builds
- * a dedicated entity aggregation block so AI can accurately answer questions outside Top 5/8.
+ * Deterministic 6-intent router grounded in Indonesian affiliate phrasing & slang.
  */
-export function buildChatQueryContext(userQuestion, records) {
+export function classifyChatIntent(question, recentHistory = []) {
+  const q = String(question || '').toLowerCase();
+  if (!q) return { intent: 'general_or_followup', goal: 'general' };
+
+  const wantsAdsEval = /\b(spark\s*ads?|gas\s*iklan|diiklankan|iklankan|test\s*ads?|tes\s*spark|scale|scaling|iklan|ads?|budget|anggaran|roas|roi)\b/.test(q);
+
+  if (isFollowUpReferenceQuery(q, recentHistory)) {
+    return { intent: 'general_or_followup', subIntent: wantsAdsEval ? 'strategy_ads_decision' : 'followup', goal: wantsAdsEval ? 'ads_evaluation' : 'followup' };
+  }
+
+  const mentionsExplicitUpload = /\b(upload|diupload|terupload|publish|published|unggah|diunggah)\b/.test(q);
+  const mentionsContent = /\b(id\s*konten|content\s*id|konten|kontennya|video|videonya|postingan)\b/.test(q);
+  const mentionsWindowOrRecency = /\b(baru|terbaru|recent|tanggal|tanggalnya|tgl|terakhir|sebulan|seminggu|kurun(?:g)?\s*waktu|\d+\s*(?:hari|minggu|bulan))\b/.test(q);
+  if ((mentionsExplicitUpload && (mentionsContent || mentionsWindowOrRecency)) || (mentionsContent && mentionsWindowOrRecency)) {
+    return { intent: 'content_lookup_ranking', goal: wantsAdsEval ? 'ads_selection' : 'content_lookup' };
+  }
+
+  if (/\b(kenapa|mengapa|penyebab|alasan|akar\s*masalah|biang\s*kerok)\b/.test(q) || /\b(bocor|hangus|boncos|nggak\s*laku|ga\s*laku|gak\s*laku|turun|drop|anjlok)\b/.test(q)) {
+    return { intent: 'diagnostic_root_cause', goal: 'root_cause' };
+  }
+
+  if (/\b(jam\s*puncak|jam\s*terbaik|kapan\s*paling|tren|trend|harian|mingguan|bulanan|perbandingan\s*periode|hari\s*terbaik|peak\s*hour|pola\s*waktu)\b/.test(q)) {
+    return { intent: 'time_trend_pattern', goal: 'time_pattern' };
+  }
+
+  if (wantsAdsEval || /\b(prioritas|cut|stop|scale|strategi|rekomendasi|mana\s*yang\s*(?:paling\s*)?(?:aman|layak|bagus|worth|oke))\b/.test(q)) {
+    return { intent: 'strategy_ads_decision', goal: 'ads_decision' };
+  }
+
+  if (/\b(produk|sku|toko|shop|store|brand|paling\s*cuan|komisi\s*per\s*unit|margin|efisiensi|bandingkan|perbandingan)\b/.test(q)) {
+    return { intent: 'product_store_analysis', goal: 'product_store' };
+  }
+
+  return { intent: 'general_or_followup', goal: 'general' };
+}
+
+function buildActiveFilterSummary(activeList, fullList) {
+  const f = state.filters || {};
+  return {
+    transactionDateFrom: f.dateFrom || null,
+    transactionDateTo: f.dateTo || null,
+    status: f.status && f.status !== 'ALL' ? f.status : 'ALL',
+    shop: f.shop && f.shop !== 'ALL' ? f.shop : 'ALL',
+    contentType: f.contentType && f.contentType !== 'ALL' ? f.contentType : 'ALL',
+    filteredRowsCount: activeList.length,
+    totalDatasetRowsCount: fullList.length,
+    isFilteredSubset: activeList.length < fullList.length,
+  };
+}
+
+function aggregateByContentId(fullList, activeFilterSet, anchorDay) {
+  let datasetValidCommTotal = 0;
+  for (const r of fullList) {
+    const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
+    if (sk === 'PAID') datasetValidCommTotal += Number(r.finalEarned) || 0;
+    else if (isPotentialStatus(sk)) datasetValidCommTotal += Number(r.estComm) || 0;
+  }
+
+  const byContent = new Map();
+  for (const r of fullList) {
+    const cid = String(r?.contentId || '').trim();
+    if (!cid || cid === '-' || cid === '/') continue;
+
+    const up = r?.uploadDateInfo;
+    const upDay = up?.valid && Number.isFinite(up.timestampMs) ? toWibDayIndexAndIso(up.timestampMs) : null;
+
+    if (!byContent.has(cid)) {
+      byContent.set(cid, {
+        contentId: cid,
+        contentType: String(r.contentType || 'Tidak Tercatat').trim(),
+        uploadDate: upDay ? up.label || upDay.iso : null,
+        uploadIso: upDay ? upDay.iso : null,
+        uploadTimestampMs: upDay ? up.timestampMs : null,
+        uploadSource: upDay ? up.source || 'bigint' : null,
+        ageDays: upDay ? anchorDay.dayIndex - upDay.dayIndex : null,
+        productTotals: new Map(),
+        shops: new Set(),
+        totalOrders: new Set(),
+        validOrders: new Set(),
+        failedOrders: new Set(),
+        totalUnits: 0,
+        validUnits: 0,
+        validGmv: 0,
+        paidCommission: 0,
+        pendingEstimate: 0,
+        lostEstimate: 0,
+        hourUnits: new Array(24).fill(0),
+        inActiveFilter: false,
+        activeFilterOrders: new Set(),
+        activeFilterValidUnits: 0,
+        activeFilterValidGmv: 0,
+        activeFilterPaidComm: 0,
+        activeFilterPendingEst: 0,
+      });
+    }
+
+    const c = byContent.get(cid);
+    if (upDay && (c.uploadTimestampMs === null || (up.source === 'metadata' && c.uploadSource !== 'metadata'))) {
+      c.uploadDate = up.label || upDay.iso;
+      c.uploadIso = upDay.iso;
+      c.uploadTimestampMs = up.timestampMs;
+      c.uploadSource = up.source || 'bigint';
+      c.ageDays = anchorDay.dayIndex - upDay.dayIndex;
+    }
+
+    const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
+    const isPaid = sk === 'PAID';
+    const isValid = isPotentialStatus(sk);
+    const oid = String(r.orderId || '').trim();
+    const units = Number(r.units) || 0;
+    const gmv = Number(r.gmv) || 0;
+    const finalEarned = Number(r.finalEarned) || 0;
+    const estComm = Number(r.estComm) || 0;
+    const shopName = String(r.shopName || '').trim();
+    const prodName = String(r.productName || '').trim();
+    const inActive = activeFilterSet.has(r);
+
+    if (inActive) c.inActiveFilter = true;
+    if (shopName) c.shops.add(shopName);
+    if (prodName) {
+      c.productTotals.set(prodName, (c.productTotals.get(prodName) || 0) + (isValid ? Math.max(units, 1) : 0));
+    }
+    if (oid) c.totalOrders.add(oid);
+    c.totalUnits += units;
+
+    const od = r.orderDate instanceof Date && !isNaN(r.orderDate.getTime()) ? r.orderDate : null;
+    if (isValid) {
+      if (oid) c.validOrders.add(oid);
+      c.validUnits += units;
+      c.validGmv += gmv;
+      if (od) c.hourUnits[od.getHours()] += Math.max(units, 1);
+      if (isPaid) c.paidCommission += finalEarned;
+      else c.pendingEstimate += estComm;
+      if (inActive) {
+        if (oid) c.activeFilterOrders.add(oid);
+        c.activeFilterValidUnits += units;
+        c.activeFilterValidGmv += gmv;
+        if (isPaid) c.activeFilterPaidComm += finalEarned;
+        else c.activeFilterPendingEst += estComm;
+      }
+    } else {
+      if (oid) c.failedOrders.add(oid);
+      c.lostEstimate += estComm;
+    }
+  }
+
+  const formatEntry = (c) => {
+    const sortedProds = Array.from(c.productTotals.entries()).sort((a, b) => b[1] - a[1]);
+    const primaryProd = sortedProds[0]?.[0] || '-';
+    const shopList = Array.from(c.shops);
+    const validComm = c.paidCommission + c.pendingEstimate;
+    const totalOrd = c.totalOrders.size;
+    const validOrd = c.validOrders.size;
+    const failedOrd = c.failedOrders.size;
+    const maxHrVal = Math.max(...c.hourUnits);
+    const peakHour = maxHrVal > 0 ? `${String(c.hourUnits.indexOf(maxHrVal)).padStart(2, '0')}:00 WIB` : null;
+
+    return {
+      contentId: c.contentId,
+      contentType: c.contentType,
+      uploadDate: c.uploadDate || 'Tidak tersedia',
+      uploadIso: c.uploadIso,
+      ageDays: c.ageDays,
+      uploadSource: c.uploadSource || 'none',
+      productName: primaryProd.length > 68 ? `${primaryProd.slice(0, 68)}…` : primaryProd,
+      storeName: shopList.length > 1 ? `${shopList[0]} (+${shopList.length - 1} toko)` : shopList[0] || '-',
+      totalOrders: totalOrd,
+      totalUnits: c.totalUnits,
+      validOrders: validOrd,
+      validUnits: c.validUnits,
+      failedOrders: failedOrd,
+      validGmv: Math.round(c.validGmv),
+      paidCommission: Math.round(c.paidCommission),
+      pendingEstimate: Math.round(c.pendingEstimate),
+      validCommission: Math.round(validComm),
+      lostEstimate: Math.round(c.lostEstimate),
+      commissionPerUnit: c.validUnits > 0 ? Math.round(validComm / c.validUnits) : 0,
+      ineligibleRatePct: totalOrd > 0 ? Number(((failedOrd / totalOrd) * 100).toFixed(1)) : 0,
+      shareOfTotalCommissionPct: datasetValidCommTotal > 0 ? Number(((validComm / datasetValidCommTotal) * 100).toFixed(1)) : 0,
+      peakOrderHour: peakHour,
+      sampleConfidence: validOrd >= 10 ? 'high' : validOrd >= 3 ? 'medium' : 'low',
+      inActiveUiFilter: c.inActiveFilter,
+      ...(c.inActiveFilter && c.activeFilterOrders.size !== validOrd
+        ? {
+            activeFilterOnly: {
+              validOrders: c.activeFilterOrders.size,
+              validUnits: c.activeFilterValidUnits,
+              validGmv: Math.round(c.activeFilterValidGmv),
+              paidCommission: Math.round(c.activeFilterPaidComm),
+              pendingEstimate: Math.round(c.activeFilterPendingEst),
+            },
+          }
+        : {}),
+    };
+  };
+
+  return { rawEntries: Array.from(byContent.values()), formatEntry, datasetValidCommTotal };
+}
+
+function buildContentLookupContext(userQuestion, intentMeta, filteredRecords, allRecords) {
+  const fullList = allRecords.length ? allRecords : filteredRecords;
+  const activeFilterSet = new Set(filteredRecords);
+  const { anchorDay, anchorSource } = getDatasetAnchorDay(fullList);
+  const windowDays = resolveRollingWindowDays(userQuestion);
+  const windowStartIso = new Date((anchorDay.dayIndex - windowDays) * 86400000).toISOString().slice(0, 10);
+  const uploadInfo = getUploadDateColumnStatus(fullList);
+  const { rawEntries, formatEntry } = aggregateByContentId(fullList, activeFilterSet, anchorDay);
+
+  const bySalesDesc = (a, b) =>
+    b.validUnits - a.validUnits ||
+    b.validOrders.size - a.validOrders.size ||
+    b.validGmv - a.validGmv ||
+    (b.paidCommission + b.pendingEstimate) - (a.paidCommission + a.pendingEstimate) ||
+    (b.uploadTimestampMs || 0) - (a.uploadTimestampMs || 0);
+
+  const withUpload = rawEntries.filter((c) => c.uploadTimestampMs !== null);
+  const allInWindow = withUpload.filter((c) => c.ageDays !== null && c.ageDays >= 0 && c.ageDays <= windowDays);
+  const inWindowSelling = allInWindow.filter((c) => c.validOrders.size > 0).sort(bySalesDesc);
+  const inWindowPool = inWindowSelling.length ? inWindowSelling : allInWindow.sort(bySalesDesc);
+  const activeFilterMatches = allInWindow.filter((c) => c.inActiveFilter).length;
+  const excludedByActiveFilter = allInWindow.length - activeFilterMatches;
+
+  const inWindowIds = new Set(inWindowPool.slice(0, 15).map((c) => c.contentId));
+  const closestFallbackRows = withUpload
+    .filter((c) => c.validOrders.size > 0 && !inWindowIds.has(c.contentId))
+    .sort((a, b) => b.uploadTimestampMs - a.uploadTimestampMs || bySalesDesc(a, b))
+    .slice(0, 10)
+    .map(formatEntry);
+
+  const noUploadAtAllFallback =
+    withUpload.length === 0
+      ? rawEntries.filter((c) => c.validOrders.size > 0).sort(bySalesDesc).slice(0, 10).map(formatEntry)
+      : [];
+
+  let note = '';
+  if (uploadInfo.status === 'missing' || uploadInfo.status === 'unparseable') {
+    note =
+      uploadInfo.status === 'unparseable'
+        ? 'Kolom tanggal upload ditemukan tetapi format tanggalnya tidak terbaca pada file ini (uploadDateColumnStatus: unparseable).'
+        : 'Kolom tanggal upload tidak tersedia dan ID konten tidak memiliki timestamp valid (uploadDateColumnStatus: missing).';
+  } else if (allInWindow.length === 0) {
+    note = `0 ID konten diupload dalam jendela ${windowDays} hari terakhir (${windowStartIso} s/d ${anchorDay.iso}). Sampaikan ini secara lugas, lalu tampilkan closestFallbackRows (ID konten paling baru diupload yang punya penjualan valid).`;
+  } else if (excludedByActiveFilter > 0) {
+    note = `Catatan filter UI aktif: ${excludedByActiveFilter} dari ${allInWindow.length} ID konten dalam jendela upload ${windowDays} hari tidak tampil di filter tanggal transaksi aktif.`;
+  }
+
+  return {
+    intent: 'content_lookup_ranking',
+    goal: intentMeta.goal,
+    queryType: 'CONTENT_UPLOAD_DATE_LOOKUP',
+    rollingWindowDays: windowDays,
+    windowStartIso,
+    anchorDateIso: anchorDay.iso,
+    anchorSource,
+    uploadDateColumnStatus: uploadInfo.status,
+    uploadDateSourceInfo: {
+      ...uploadInfo,
+      uniqueContentIdsWithUploadDate: withUpload.length,
+      totalUniqueContentIds: rawEntries.length,
+    },
+    activeUiFilter: buildActiveFilterSummary(filteredRecords, fullList),
+    allDataMatches: allInWindow.length,
+    activeFilterMatches,
+    strictWindowMatchCount: allInWindow.length,
+    strictWindowExcludedByActiveFilter: excludedByActiveFilter,
+    inWindowTopCandidates: inWindowPool.slice(0, 15).map(formatEntry),
+    closestFallbackRows:
+      allInWindow.length === 0 ? (closestFallbackRows.length ? closestFallbackRows : noUploadAtAllFallback) : allInWindow.length < 6 ? closestFallbackRows : [],
+    note,
+    _scopeLabel: `Seluruh data (${formatNum(fullList.length)} baris) • filter aktif: ${formatNum(filteredRecords.length)} baris • tanggal upload: ${
+      uploadInfo.status === 'available_column'
+        ? 'kolom tersedia'
+        : uploadInfo.status === 'decoded_from_id'
+          ? 'dari ID video'
+          : uploadInfo.status === 'unparseable'
+            ? 'format tidak terbaca'
+            : 'tidak tersedia'
+    }`,
+  };
+}
+
+function buildDiagnosticContext(filteredRecords, allRecords) {
+  const list = filteredRecords.length ? filteredRecords : allRecords;
+  const activeFilterSet = new Set(filteredRecords);
+  const { anchorDay } = getDatasetAnchorDay(allRecords.length ? allRecords : list);
+
+  let totalPaid = 0;
+  let totalPending = 0;
+  let totalLost = 0;
+  let totalValidGmv = 0;
+  let refundUnits = 0;
+  const allOrders = new Set();
+  const validOrders = new Set();
+  const lostOrders = new Set();
+  const statusMap = new Map();
+  const prodMap = new Map();
+  const storeMap = new Map();
+
+  for (const r of list) {
+    const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
+    const isPaid = sk === 'PAID';
+    const isValid = isPotentialStatus(sk);
+    const oid = String(r.orderId || '').trim();
+    const units = Number(r.units) || 0;
+    const gmv = Number(r.gmv) || 0;
+    const paid = isPaid ? Number(r.finalEarned) || 0 : 0;
+    const pend = !isPaid && isValid ? Number(r.estComm) || 0 : 0;
+    const lost = !isValid ? Number(r.estComm) || 0 : 0;
+    const shop = String(r.shopName || 'Toko Tidak Diketahui').trim();
+    const prod = String(r.productName || 'Produk Tanpa Nama').trim();
+
+    if (oid) allOrders.add(oid);
+    refundUnits += Number(r.refunds) || 0;
+    totalPaid += paid;
+    totalPending += pend;
+    totalLost += lost;
+    if (isValid) {
+      if (oid) validOrders.add(oid);
+      totalValidGmv += gmv;
+    } else if (oid) {
+      lostOrders.add(oid);
+    }
+
+    if (!statusMap.has(sk)) statusMap.set(sk, { status: sk, rows: 0, orders: new Set(), estAmount: 0 });
+    const sm = statusMap.get(sk);
+    sm.rows += 1;
+    if (oid) sm.orders.add(oid);
+    sm.estAmount += isPaid ? paid : isValid ? pend : lost;
+
+    const pk = `${shop}::${r.productId || prod}`;
+    if (!prodMap.has(pk)) prodMap.set(pk, { name: prod.length > 68 ? `${prod.slice(0, 68)}…` : prod, shop, orders: new Set(), lostOrders: new Set(), validUnits: 0, validGmv: 0, validComm: 0, lostEst: 0 });
+    const pm = prodMap.get(pk);
+    if (oid) pm.orders.add(oid);
+    if (isValid) { pm.validUnits += units; pm.validGmv += gmv; pm.validComm += paid + pend; }
+    else { if (oid) pm.lostOrders.add(oid); pm.lostEst += lost; }
+
+    if (!storeMap.has(shop)) storeMap.set(shop, { storeName: shop, orders: new Set(), lostOrders: new Set(), validComm: 0, lostEst: 0 });
+    const shm = storeMap.get(shop);
+    if (oid) shm.orders.add(oid);
+    if (isValid) shm.validComm += paid + pend;
+    else { if (oid) shm.lostOrders.add(oid); shm.lostEst += lost; }
+  }
+
+  const { rawEntries, formatEntry } = aggregateByContentId(list, activeFilterSet, anchorDay);
+  const topLostContentIds = rawEntries
+    .filter((c) => c.lostEstimate > 0 || c.failedOrders.size > 0)
+    .sort((a, b) => b.lostEstimate - a.lostEstimate || b.failedOrders.size - a.failedOrders.size)
+    .slice(0, 10)
+    .map((c) => ({
+      ...formatEntry(c),
+      shareOfTotalLostPct: totalLost > 0 ? Number(((c.lostEstimate / totalLost) * 100).toFixed(1)) : 0,
+    }));
+
+  const topLostProducts = Array.from(prodMap.values())
+    .filter((p) => p.lostEst > 0 || p.lostOrders.size > 0)
+    .sort((a, b) => b.lostEst - a.lostEst || b.lostOrders.size - a.lostOrders.size)
+    .slice(0, 10)
+    .map((p) => ({
+      productName: p.name,
+      storeName: p.shop,
+      totalOrders: p.orders.size,
+      failedOrders: p.lostOrders.size,
+      ineligibleRatePct: p.orders.size > 0 ? Number(((p.lostOrders.size / p.orders.size) * 100).toFixed(1)) : 0,
+      validUnits: p.validUnits,
+      validGmv: Math.round(p.validGmv),
+      validCommission: Math.round(p.validComm),
+      lostEstimate: Math.round(p.lostEst),
+      shareOfTotalLostPct: totalLost > 0 ? Number(((p.lostEst / totalLost) * 100).toFixed(1)) : 0,
+    }));
+
+  const topLostStores = Array.from(storeMap.values())
+    .filter((s) => s.lostEst > 0 || s.lostOrders.size > 0)
+    .sort((a, b) => b.lostEst - a.lostEst)
+    .slice(0, 8)
+    .map((s) => ({
+      storeName: s.storeName,
+      totalOrders: s.orders.size,
+      failedOrders: s.lostOrders.size,
+      ineligibleRatePct: s.orders.size > 0 ? Number(((s.lostOrders.size / s.orders.size) * 100).toFixed(1)) : 0,
+      validCommission: Math.round(s.validComm),
+      lostEstimate: Math.round(s.lostEst),
+      shareOfTotalLostPct: totalLost > 0 ? Number(((s.lostEst / totalLost) * 100).toFixed(1)) : 0,
+    }));
+
+  const totalCommAll = totalPaid + totalPending;
+  const warnings = [];
+  if (topLostProducts[0]?.shareOfTotalLostPct >= 40) warnings.push(`Konsentrasi bocor produk tinggi: ${topLostProducts[0].productName} menyumbang ${topLostProducts[0].shareOfTotalLostPct}% dari total estimasi hangus.`);
+  if (topLostContentIds[0]?.shareOfTotalLostPct >= 40) warnings.push(`Konsentrasi bocor konten tinggi: ${topLostContentIds[0].contentId} menyumbang ${topLostContentIds[0].shareOfTotalLostPct}% dari total estimasi hangus.`);
+
+  return {
+    intent: 'diagnostic_root_cause',
+    activeUiFilter: buildActiveFilterSummary(filteredRecords, allRecords),
+    summary: {
+      totalOrders: allOrders.size,
+      validOrders: validOrders.size,
+      failedOrders: lostOrders.size,
+      ineligibleOrderRatePct: allOrders.size > 0 ? Number(((lostOrders.size / allOrders.size) * 100).toFixed(1)) : 0,
+      refundUnits,
+      validGmv: Math.round(totalValidGmv),
+      paidCommission: Math.round(totalPaid),
+      pendingEstimate: Math.round(totalPending),
+      validCommissionTotal: Math.round(totalCommAll),
+      ineligibleLostEstimate: Math.round(totalLost),
+      lostVsValidCommRatioPct: totalCommAll > 0 ? Number(((totalLost / totalCommAll) * 100).toFixed(1)) : 0,
+    },
+    lossByStatusBreakdown: Array.from(statusMap.values()).map((s) => ({
+      status: s.status,
+      rows: s.rows,
+      uniqueOrders: s.orders.size,
+      amount: Math.round(s.estAmount),
+      shareOfLostPct: !isPotentialStatus(s.status) && totalLost > 0 ? Number(((s.estAmount / totalLost) * 100).toFixed(1)) : null,
+    })),
+    topLostProducts,
+    topLostContentIds,
+    topLostStores,
+    concentrationWarnings: warnings,
+    _scopeLabel: `Cakupan: filter aktif • ${formatNum(list.length)} baris`,
+  };
+}
+
+function buildStrategyAdsContext(filteredRecords, allRecords) {
+  const list = filteredRecords.length ? filteredRecords : allRecords;
+  const activeFilterSet = new Set(filteredRecords);
+  const { anchorDay } = getDatasetAnchorDay(allRecords.length ? allRecords : list);
+  const { rawEntries, formatEntry } = aggregateByContentId(list, activeFilterSet, anchorDay);
+
+  const candidates = rawEntries
+    .filter((c) => c.validOrders.size > 0)
+    .sort((a, b) => (b.paidCommission + b.pendingEstimate) - (a.paidCommission + a.pendingEstimate) || b.validUnits - a.validUnits)
+    .slice(0, 12)
+    .map(formatEntry);
+
+  const highRiskFlagged = candidates.filter((c) => c.ineligibleRatePct >= 25 || c.sampleConfidence === 'low');
+
+  return {
+    intent: 'strategy_ads_decision',
+    activeUiFilter: buildActiveFilterSummary(filteredRecords, allRecords),
+    anchorDateIso: anchorDay.iso,
+    topAdsCandidates: candidates,
+    highRiskOrLowSampleCount: highRiskFlagged.length,
+    note: 'Evaluasi kelayakan Spark Ads memakai validOrders, commissionPerUnit, ineligibleRatePct, ageDays, shareOfTotalCommissionPct, dan sampleConfidence.',
+    _scopeLabel: `Cakupan: filter aktif • ${formatNum(list.length)} baris`,
+  };
+}
+
+function buildTimeTrendContext(filteredRecords, allRecords) {
+  const list = filteredRecords.length ? filteredRecords : allRecords;
+  const dayMap = new Map();
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: `${String(h).padStart(2, '0')}:00 WIB`, units: 0, orders: new Set(), validComm: 0 }));
+  const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((day) => ({ day, units: 0, orders: new Set(), validComm: 0 }));
+
+  for (const r of list) {
+    const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
+    const isPaid = sk === 'PAID';
+    const isValid = isPotentialStatus(sk);
+    const oid = String(r.orderId || '').trim();
+    const units = Number(r.units) || 0;
+    const gmv = Number(r.gmv) || 0;
+    const paid = isPaid ? Number(r.finalEarned) || 0 : 0;
+    const pend = !isPaid && isValid ? Number(r.estComm) || 0 : 0;
+    const lost = !isValid ? Number(r.estComm) || 0 : 0;
+    const od = r.orderDate instanceof Date && !isNaN(r.orderDate.getTime()) ? r.orderDate : null;
+    const iso = r.orderDateIso || (od ? toWibDayIndexAndIso(od.getTime())?.iso : '');
+
+    if (iso) {
+      if (!dayMap.has(iso)) dayMap.set(iso, { date: iso, orders: new Set(), validUnits: 0, validGmv: 0, paidComm: 0, pendingEst: 0, lostEst: 0 });
+      const dm = dayMap.get(iso);
+      if (oid) dm.orders.add(oid);
+      if (isValid) { dm.validUnits += units; dm.validGmv += gmv; dm.paidComm += paid; dm.pendingEst += pend; }
+      else dm.lostEst += lost;
+    }
+    if (od && isValid) {
+      const h = hours[od.getHours()];
+      h.units += units;
+      if (oid) h.orders.add(oid);
+      h.validComm += paid + pend;
+      const wd = weekdays[(od.getDay() + 6) % 7];
+      wd.units += units;
+      if (oid) wd.orders.add(oid);
+      wd.validComm += paid + pend;
+    }
+  }
+
+  const dailyTrend = Array.from(dayMap.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-31)
+    .map((d) => ({ date: d.date, orders: d.orders.size, validUnits: d.validUnits, validGmv: Math.round(d.validGmv), paidCommission: Math.round(d.paidComm), pendingEstimate: Math.round(d.pendingEst), lostEstimate: Math.round(d.lostEst) }));
+
+  return {
+    intent: 'time_trend_pattern',
+    activeUiFilter: buildActiveFilterSummary(filteredRecords, allRecords),
+    dailyTrend,
+    peakOrderHours: [...hours].sort((a, b) => b.units - a.units).slice(0, 6).map((h) => ({ hour: h.hour, validUnits: h.units, validOrders: h.orders.size, validCommission: Math.round(h.validComm) })),
+    weekdayPattern: [...weekdays].sort((a, b) => b.units - a.units).map((w) => ({ day: w.day, validUnits: w.units, validOrders: w.orders.size, validCommission: Math.round(w.validComm) })),
+    _scopeLabel: `Cakupan: filter aktif • ${formatNum(list.length)} baris`,
+  };
+}
+
+function resolvePriorTurnReferences(userQuestion, recentHistory, allRecords, filteredRecords) {
+  if (!Array.isArray(recentHistory) || !recentHistory.length) return null;
+  const lastModelMsg = [...recentHistory].reverse().find((m) => m.role === 'model' && m.text);
+  if (!lastModelMsg) return null;
+
+  const q = String(userQuestion || '').toLowerCase();
+  const requestedNums = new Set();
+  for (const m of q.matchAll(/(?:nomor|no\.?|#)\s*(\d+)(?:\s*(?:dan|&|,|s\/d|-)\s*(\d+))?/g)) {
+    requestedNums.add(Number(m[1]));
+    if (m[2]) requestedNums.add(Number(m[2]));
+  }
+
+  const knownIds = new Set(allRecords.map((r) => String(r.contentId || '').trim()).filter((id) => id && id !== '-'));
+  const lines = String(lastModelMsg.text).split('\n');
+  const numberedMap = new Map();
+  let currentNum = null;
+  const allFoundIds = [];
+
+  for (const line of lines) {
+    const nm = line.match(/^\s*(?:\*\*)?(\d+)[.)](?:\*\*)?\s+(.*)$/);
+    if (nm) {
+      currentNum = Number(nm[1]);
+      if (!numberedMap.has(currentNum)) numberedMap.set(currentNum, new Set());
+    }
+    const idCandidates = new Set([
+      ...(line.match(/`([A-Za-z0-9_-]{4,24})`/g) || []).map((s) => s.replace(/`/g, '')),
+      ...(line.match(/\b\d{4,22}\b/g) || []),
+    ]);
+    for (const id of idCandidates) {
+      if (knownIds.has(id)) {
+        if (!allFoundIds.includes(id)) allFoundIds.push(id);
+        if (currentNum !== null) numberedMap.get(currentNum)?.add(id);
+      }
+    }
+  }
+
+  const pickedIds = new Set();
+  if (requestedNums.size > 0) {
+    for (const n of requestedNums) {
+      const s = numberedMap.get(n);
+      if (s) s.forEach((id) => pickedIds.add(id));
+    }
+  }
+  if (!pickedIds.size) {
+    allFoundIds.slice(0, 6).forEach((id) => pickedIds.add(id));
+  }
+  if (!pickedIds.size) return null;
+
+  const activeFilterSet = new Set(filteredRecords);
+  const { anchorDay } = getDatasetAnchorDay(allRecords);
+  const { rawEntries, formatEntry } = aggregateByContentId(allRecords, activeFilterSet, anchorDay);
+  const resolved = rawEntries
+    .filter((c) => pickedIds.has(c.contentId))
+    .map((c) => {
+      let refNum = null;
+      for (const [n, idSet] of numberedMap.entries()) {
+        if (idSet.has(c.contentId)) { refNum = n; break; }
+      }
+      return { priorItemNumber: refNum, ...formatEntry(c) };
+    })
+    .sort((a, b) => (a.priorItemNumber ?? 999) - (b.priorItemNumber ?? 999));
+
+  return {
+    intent: 'general_or_followup',
+    resolvedNumbers: Array.from(requestedNums),
+    activeUiFilter: buildActiveFilterSummary(filteredRecords, allRecords),
+    resolvedPriorReferences: resolved,
+    note: 'Data lengkap ditarik ulang langsung dari seluruh baris laporan untuk ID konten yang dirujuk pada pesan sebelumnya.',
+    _scopeLabel: `Referensi pesan sebelumnya • ${resolved.length} ID konten diverifikasi dari seluruh data`,
+  };
+}
+
+function buildGeneralProductStoreEfficiencyContext(filteredRecords, allRecords) {
+  const list = filteredRecords.length ? filteredRecords : allRecords;
+  const prodMap = new Map();
+  const storeMap = new Map();
+
+  for (const r of list) {
+    const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
+    const isPaid = sk === 'PAID';
+    const isValid = isPotentialStatus(sk);
+    const oid = String(r.orderId || '').trim();
+    const units = Number(r.units) || 0;
+    const gmv = Number(r.gmv) || 0;
+    const paid = isPaid ? Number(r.finalEarned) || 0 : 0;
+    const pend = !isPaid && isValid ? Number(r.estComm) || 0 : 0;
+    const lost = !isValid ? Number(r.estComm) || 0 : 0;
+    const shop = String(r.shopName || 'Toko Tidak Diketahui').trim();
+    const prod = String(r.productName || 'Produk Tanpa Nama').trim();
+    const pk = `${shop}::${r.productId || prod}`;
+
+    if (!prodMap.has(pk)) prodMap.set(pk, { name: prod.length > 68 ? `${prod.slice(0, 68)}…` : prod, shop, orders: new Set(), validOrders: new Set(), lostOrders: new Set(), validUnits: 0, validGmv: 0, paid: 0, pend: 0, lost: 0 });
+    const pm = prodMap.get(pk);
+    if (oid) pm.orders.add(oid);
+    if (isValid) { if (oid) pm.validOrders.add(oid); pm.validUnits += units; pm.validGmv += gmv; pm.paid += paid; pm.pend += pend; }
+    else { if (oid) pm.lostOrders.add(oid); pm.lost += lost; }
+
+    if (!storeMap.has(shop)) storeMap.set(shop, { shop, orders: new Set(), lostOrders: new Set(), validUnits: 0, validGmv: 0, paid: 0, pend: 0, lost: 0 });
+    const sm = storeMap.get(shop);
+    if (oid) sm.orders.add(oid);
+    if (isValid) { sm.validUnits += units; sm.validGmv += gmv; sm.paid += paid; sm.pend += pend; }
+    else { if (oid) sm.lostOrders.add(oid); sm.lost += lost; }
+  }
+
+  const fmtProd = (p) => {
+    const validComm = p.paid + p.pend;
+    return {
+      productName: p.name,
+      storeName: p.shop,
+      validOrders: p.validOrders.size,
+      validUnits: p.validUnits,
+      validGmv: Math.round(p.validGmv),
+      paidCommission: Math.round(p.paid),
+      pendingEstimate: Math.round(p.pend),
+      validCommission: Math.round(validComm),
+      commissionPerUnit: p.validUnits > 0 ? Math.round(validComm / p.validUnits) : 0,
+      ineligibleRatePct: p.orders.size > 0 ? Number(((p.lostOrders.size / p.orders.size) * 100).toFixed(1)) : 0,
+      lostEstimate: Math.round(p.lost),
+    };
+  };
+
+  const allProds = Array.from(prodMap.values()).filter((p) => p.validUnits > 0);
+  return {
+    intent: 'product_store_analysis',
+    activeUiFilter: buildActiveFilterSummary(filteredRecords, allRecords),
+    topProductsByCommPerUnit: [...allProds].sort((a, b) => (b.paid + b.pend) / b.validUnits - (a.paid + a.pend) / a.validUnits).slice(0, 12).map(fmtProd),
+    topProductsByValidCommission: [...allProds].sort((a, b) => (b.paid + b.pend) - (a.paid + a.pend)).slice(0, 10).map(fmtProd),
+    topStores: Array.from(storeMap.values())
+      .sort((a, b) => (b.paid + b.pend) - (a.paid + a.pend))
+      .slice(0, 8)
+      .map((s) => ({
+        storeName: s.shop,
+        totalOrders: s.orders.size,
+        validUnits: s.validUnits,
+        validGmv: Math.round(s.validGmv),
+        paidCommission: Math.round(s.paid),
+        pendingEstimate: Math.round(s.pend),
+        validCommission: Math.round(s.paid + s.pend),
+        commissionPerUnit: s.validUnits > 0 ? Math.round((s.paid + s.pend) / s.validUnits) : 0,
+        ineligibleRatePct: s.orders.size > 0 ? Number(((s.lostOrders.size / s.orders.size) * 100).toFixed(1)) : 0,
+      })),
+    _scopeLabel: `Cakupan: filter aktif • ${formatNum(list.length)} baris`,
+  };
+}
+
+/**
+ * Deterministic Intent-Aware Query Context Builder:
+ * Routes questions across 6 affiliate analyst intents BEFORE constructing the AI prompt.
+ */
+export function buildChatQueryContext(userQuestion, records, allRecords = state.records, recentHistory = []) {
   const q = String(userQuestion || '').trim();
   const list = Array.isArray(records) ? records : state.filteredRecords;
-  if (!q || !list.length) return null;
+  const fullList = Array.isArray(allRecords) && allRecords.length ? allRecords : list;
+  if (!q || !fullList.length) return null;
 
+  const meta = classifyChatIntent(q, recentHistory);
+
+  if (meta.intent === 'general_or_followup') {
+    const resolved = resolvePriorTurnReferences(q, recentHistory, fullList, list);
+    if (resolved) return resolved;
+  }
+
+  if (meta.intent === 'content_lookup_ranking') {
+    return buildContentLookupContext(q, meta, list, fullList);
+  }
+
+  if (meta.intent === 'diagnostic_root_cause') {
+    return buildDiagnosticContext(list, fullList);
+  }
+
+  if (meta.intent === 'strategy_ads_decision') {
+    return buildStrategyAdsContext(list, fullList);
+  }
+
+  if (meta.intent === 'time_trend_pattern') {
+    return buildTimeTrendContext(list, fullList);
+  }
+
+  // Product / store entity keyword lookup first
   const rawTokens = q.toLowerCase().match(/[a-z0-9][a-z0-9_-]*/g) || [];
   const keywords = [];
   const seenKw = new Set();
   for (const tok of rawTokens) {
     if (tok.length < 2) continue;
-    if (/^\d{1,2}$/.test(tok)) continue; // skip small numbers like "1", "3", "7"
+    if (/^\d{1,2}(?:-\d{1,2})?$/.test(tok)) continue;
     if (CHAT_QUERY_STOPWORDS.has(tok)) continue;
     if (seenKw.has(tok)) continue;
     seenKw.add(tok);
     keywords.push(tok);
   }
 
-  if (!keywords.length) return null;
+  if (!keywords.length) {
+    return meta.intent === 'product_store_analysis'
+      ? buildGeneralProductStoreEfficiencyContext(list, fullList)
+      : null;
+  }
 
   const scoredMatches = [];
   const matchedKeywordsSet = new Set();
@@ -1385,9 +2180,10 @@ function formatInlineSafeMarkdown(escapedLine) {
   });
 
   const formatted = withPlaceholders
-    .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong class="font-bold text-[var(--text-ink)]"><em>$1</em></strong>')
-    .replace(/\*\*([^*\n]+?)\*\*/g, '<strong class="font-bold text-[var(--text-ink)]">$1</strong>')
-    .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>');
+    .replace(/\*\*\*([^\n]+?)\*\*\*/g, '<strong class="font-bold text-[var(--text-ink)]"><em>$1</em></strong>')
+    .replace(/\*\*([^\n]+?)\*\*/g, '<strong class="font-bold text-[var(--text-ink)]">$1</strong>')
+    .replace(/(?<!\*)\*(?!\s|\*)([^\n*]+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>')
+    .replace(/\*\*/g, '');
 
   return formatted.replace(
     /\u0000CODE(\d+)\u0000/g,
@@ -1395,8 +2191,20 @@ function formatInlineSafeMarkdown(escapedLine) {
   );
 }
 
+function parseTableCells(line) {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((c) => c.trim());
+}
+
+function isTableSeparatorLine(line) {
+  const clean = line.trim();
+  if (!clean.includes('|') || !clean.includes('-')) return false;
+  return parseTableCells(clean).every((c) => /^:?-{2,}:?$/.test(c));
+}
+
 /**
- * XSS-proof Markdown renderer: escapes all HTML first before applying safe heading/bold/italic/hr/list tags.
+ * XSS-proof Markdown renderer: escapes all HTML first before applying safe heading/bold/italic/hr/list/table tags.
+ * Preserves ordered-list numbering across blank lines/sub-bullets via <ol start="N"> and prevents duplicate "1. 1." labels.
  */
 export function renderSafeAiMarkdown(text) {
   const safe = escapeHtml(String(text || '')).replace(/\r\n?/g, '\n').trim();
@@ -1412,10 +2220,28 @@ export function renderSafeAiMarkdown(text) {
     }
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
     if (!line) {
       closeList();
+      continue;
+    }
+
+    // Mobile-safe Markdown Table (| col | col |)
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1])) {
+      closeList();
+      const headers = parseTableCells(line);
+      i += 1; // skip separator
+      const rows = [];
+      while (i + 1 < lines.length && lines[i + 1].trim().includes('|') && !/^(?:#{1,4}\s|---+|\*\*\*+)/.test(lines[i + 1].trim())) {
+        i += 1;
+        rows.push(parseTableCells(lines[i]));
+      }
+      const thead = `<thead><tr>${headers.map((h) => `<th>${formatInlineSafeMarkdown(h)}</th>`).join('')}</tr></thead>`;
+      const tbody = rows.length
+        ? `<tbody>${rows.map((r) => `<tr>${headers.map((_, ci) => `<td>${formatInlineSafeMarkdown(r[ci] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>`
+        : '';
+      out.push(`<div class="ai-table-scroll"><table class="ai-md-table">${thead}${tbody}</table></div>`);
       continue;
     }
 
@@ -1429,7 +2255,8 @@ export function renderSafeAiMarkdown(text) {
     if (headingMatch) {
       closeList();
       const level = headingMatch[1].length <= 2 ? 'h3' : 'h4';
-      out.push(`<${level}>${formatInlineSafeMarkdown(headingMatch[2])}</${level}>`);
+      const cleanedHeading = headingMatch[2].replace(/^\*\*(.+)\*\*$/, '$1');
+      out.push(`<${level}>${formatInlineSafeMarkdown(cleanedHeading)}</${level}>`);
       continue;
     }
 
@@ -1444,14 +2271,21 @@ export function renderSafeAiMarkdown(text) {
       continue;
     }
 
-    const olMatch = line.match(/^\d+\.\s+(.+)$/);
+    const olMatch = line.match(/^(?:\*\*)?(\d+)[.)](?:\*\*)?\s+(.+)$/);
     if (olMatch) {
+      const num = parseInt(olMatch[1], 10);
+      let body = olMatch[2].trim();
+      const dupPlain = body.match(new RegExp(`^${num}[.)]\\s+(.+)$`));
+      if (dupPlain) body = dupPlain[1];
+      const dupBold = body.match(new RegExp(`^\\*\\*${num}[.)]\\s*(.+?)\\*\\*(.*)$`));
+      if (dupBold) body = `**${dupBold[1]}**${dupBold[2]}`;
+
       if (listType !== 'ol') {
         closeList();
-        out.push('<ol>');
+        out.push(Number.isFinite(num) && num !== 1 ? `<ol start="${num}">` : '<ol>');
         listType = 'ol';
       }
-      out.push(`<li>${formatInlineSafeMarkdown(olMatch[1])}</li>`);
+      out.push(`<li>${formatInlineSafeMarkdown(body)}</li>`);
       continue;
     }
 
@@ -2611,18 +3445,22 @@ export function renderAiChatUi() {
         ? '<p class="mt-2 pt-1.5 border-t border-[var(--border-hairline)] text-[11px] muted italic">Jawaban dihentikan.</p>'
         : '';
     const backupNote = renderBackupModelNote(msg.fallbackNote || '');
+    const scopeLine = msg.scopeLabel
+      ? `<p class="mt-2 pt-1.5 border-t border-[var(--border-hairline)] text-[10px] subtle-txt truncate">${escapeHtml(msg.scopeLabel)}</p>`
+      : '';
     return `
       <div class="flex justify-start chat-bubble-in">
-        <div class="max-w-[92%] sm:max-w-[85%] px-3.5 py-2.5 rounded-xl rounded-bl-sm subtle text-xs sm:text-[13px]">
+        <div class="max-w-[92%] sm:max-w-[85%] px-3.5 py-2.5 rounded-xl rounded-bl-sm subtle text-xs sm:text-[13px] min-w-0">
           <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-medium uppercase tracking-wider muted">
             <i data-lucide="sparkles" class="w-3 h-3"></i>
             <span>AI Insights</span>
             <span class="muted font-normal num ml-auto">${escapeHtml(msg.time || '')}</span>
           </div>
-          <div class="ai-markdown-body">${renderSafeAiMarkdown(msg.text)}</div>
+          <div class="ai-markdown-body min-w-0">${renderSafeAiMarkdown(msg.text)}</div>
           ${truncatedNotice}
           ${abortedNote}
           ${backupNote}
+          ${scopeLine}
         </div>
       </div>
     `;
@@ -2658,9 +3496,15 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
 
   const recentHistory = state.aiChatHistory.filter((m) => !m.streaming && m.text).slice(-12);
   const payload = buildAiContextPayload(state.filteredRecords);
-  const queryContext = buildChatQueryContext(question, state.filteredRecords);
-  const outgoingUserPrompt = queryContext
-    ? `${question}\n\n[DATA KHUSUS PERTANYAAN INI]\n${JSON.stringify(queryContext)}`
+  const queryContext = buildChatQueryContext(question, state.filteredRecords, state.records, recentHistory);
+  const scopeLabel = queryContext?._scopeLabel || `Cakupan: filter aktif • ${formatNum(state.filteredRecords.length)} baris`;
+  let cleanQueryContext = queryContext;
+  if (queryContext && '_scopeLabel' in queryContext) {
+    cleanQueryContext = { ...queryContext };
+    delete cleanQueryContext._scopeLabel;
+  }
+  const outgoingUserPrompt = cleanQueryContext
+    ? `${question}\n\n[DATA KHUSUS PERTANYAAN INI]\n${JSON.stringify(cleanQueryContext)}`
     : question;
 
   const streamingMsg = {
@@ -2670,6 +3514,7 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
     finishReason: '',
     fallbackNote: '',
     statusText: '',
+    scopeLabel,
     streaming: true,
   };
 
@@ -2727,7 +3572,7 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
     const reply = await callGeminiStreamApi({
       apiKey: cfg.apiKey,
       model: cfg.model,
-      systemPrompt: buildAiSystemPromptWithData(cfg.tone, payload),
+      systemPrompt: buildAiSystemPromptWithData(cfg.tone, payload, 'chat'),
       contents,
       maxOutputTokens: 8192,
       temperature: 0.65,

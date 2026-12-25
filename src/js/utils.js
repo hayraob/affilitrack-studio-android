@@ -42,6 +42,33 @@ export function parseDateValue(val) {
   if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
   m = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  const idMonths = {
+    jan: 0, januari: 0, january: 0,
+    feb: 1, februari: 1, february: 1,
+    mar: 2, maret: 2, march: 2,
+    apr: 3, april: 3,
+    mei: 4, may: 4,
+    jun: 5, juni: 5, june: 5,
+    jul: 6, juli: 6, july: 6,
+    agu: 7, agust: 7, agustus: 7, aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8,
+    okt: 9, oktober: 9, oct: 9, october: 9,
+    nov: 10, november: 10,
+    des: 11, desember: 11, dec: 11, december: 11,
+  };
+  m = s.match(/^(\d{1,2})\s+([A-Za-zÀ-ÿ.]+)\s+(\d{4})(?:[\s,•T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?/i);
+  if (m) {
+    const mon = idMonths[m[2].replace(/\./g, '').toLowerCase()];
+    if (mon !== undefined) {
+      let hr = +(m[4] || 0);
+      if (m[7]) {
+        const ap = m[7].toUpperCase();
+        if (ap === 'PM' && hr < 12) hr += 12;
+        if (ap === 'AM' && hr === 12) hr = 0;
+      }
+      return new Date(+m[3], mon, +m[1], hr, +(m[5] || 0), +(m[6] || 0));
+    }
+  }
   const d = new Date(s);
   return isNaN(d.getTime()) ? null : d;
 }

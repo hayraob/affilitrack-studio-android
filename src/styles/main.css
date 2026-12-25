@@ -1227,6 +1227,41 @@ html:not(.dark) .shimmer-track {
   border-radius: 0.35rem;
   font-family: "JetBrains Mono", monospace;
   font-size: 0.8em;
+  word-break: break-all;
+}
+.ai-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0.5rem 0 0.7rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.6rem;
+}
+.ai-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.ai-md-table th,
+.ai-md-table td {
+  padding: 0.42rem 0.6rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-hairline);
+  font-variant-numeric: tabular-nums;
+}
+.ai-md-table th {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-subtle);
+  background-color: var(--bg-canvas);
+}
+.ai-md-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 .ai-quick-chip {
   flex: 0 0 auto;
