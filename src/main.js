@@ -1,19 +1,28 @@
 import './styles/main.css';
 import { STORAGE_LAST_REPORT_KEY, STORAGE_REMEMBER_KEY, STORAGE_THEME_KEY } from './js/config.js';
 import { state } from './js/state.js';
-import { refreshIcons } from './js/utils.js';
+import {
+  initScrollReveals,
+  refreshIcons,
+  syncAllSlidingIndicators,
+  syncSidebarIndicator,
+  syncMobileDockIndicator,
+} from './js/utils.js';
 import { bindAiEvents, renderAiAdvisorUi, renderAiChatUi, updateAiConnectionUi } from './js/aiAdvisor.js';
 import { fetchLiveHolidays, renderRadarCampaigns, tickClock } from './js/radar.js';
 import { activateReport, bindEvents } from './js/ui.js';
 
 function initApp() {
+  // Default to Matte Obsidian Dark Mode unless user explicitly chose 'light'
+  let isDark = true;
   try {
-    if (localStorage.getItem(STORAGE_THEME_KEY) === 'dark') {
-      document.documentElement.classList.add('dark');
-      const btn = document.getElementById('btnThemeToggle');
-      if (btn) btn.innerHTML = '<i id="themeIcon" data-lucide="sun" class="w-4 h-4"></i>';
-    }
+    isDark = localStorage.getItem(STORAGE_THEME_KEY) !== 'light';
   } catch (_) {}
+  document.documentElement.classList.toggle('dark', isDark);
+  const themeBtn = document.getElementById('btnThemeToggle');
+  if (themeBtn) {
+    themeBtn.innerHTML = `<i id="themeIcon" data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4 theme-swap"></i>`;
+  }
 
   refreshIcons();
   bindEvents();
@@ -23,6 +32,26 @@ function initApp() {
   renderAiChatUi();
   renderRadarCampaigns();
   fetchLiveHolidays();
+  initScrollReveals();
+
+  requestAnimationFrame(() => {
+    syncSidebarIndicator('overview');
+    syncMobileDockIndicator('overview');
+    syncAllSlidingIndicators();
+  });
+
+  window.addEventListener('resize', () => {
+    syncSidebarIndicator(state.activeTab);
+    syncMobileDockIndicator(state.activeTab);
+    syncAllSlidingIndicators();
+  });
+
+  // Pause idle CSS pulses when page is hidden (Android WebView battery/GPU friendly)
+  const syncVis = () => {
+    document.documentElement.classList.toggle('is-page-hidden', document.visibilityState === 'hidden');
+  };
+  document.addEventListener('visibilitychange', syncVis);
+  syncVis();
 
   if (state.clockInterval) clearInterval(state.clockInterval);
   state.clockInterval = setInterval(tickClock, 1000);

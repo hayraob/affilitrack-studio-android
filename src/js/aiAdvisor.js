@@ -12,6 +12,7 @@ import {
   parseDateValue,
   refreshIcons,
   showToast,
+  syncSegThumb,
   toggleModal,
 } from './utils.js';
 import { isIndirectOrder, isLostStatus, isPotentialStatus } from './finance.js';
@@ -587,10 +588,12 @@ function syncSpeedModeQuickToggleUi(speedMode) {
   document.querySelectorAll('#aiSpeedModeQuickToggle .ai-speed-toggle-btn').forEach((btn) => {
     const active = btn.dataset.speedMode === speedMode;
     btn.className = active
-      ? 'ai-speed-toggle-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition bg-[#111214] dark:bg-white text-white dark:text-[#111214] shadow-sm'
-      : 'ai-speed-toggle-btn h-8 px-2.5 rounded-lg text-[11px] font-bold transition muted hover:text-[var(--text-ink)]';
+      ? 'ai-speed-toggle-btn is-seg-active h-7 px-2.5 rounded-md font-medium'
+      : 'ai-speed-toggle-btn h-7 px-2.5 rounded-md font-medium muted hover:text-[var(--text-ink)]';
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  const track = document.getElementById('aiSpeedModeQuickToggle');
+  if (track) syncSegThumb(track, '.is-seg-active');
 }
 
 export function updateAiConnectionUi(embeddedKey = EMBEDDED_KEY) {
@@ -608,15 +611,15 @@ export function updateAiConnectionUi(embeddedKey = EMBEDDED_KEY) {
   if (badge && dot && label) {
     if (hasKey) {
       badge.className =
-        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:opacity-85 transition';
-      dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
-      const modeLbl = cfg.speedMode === 'deep' ? 'Mendalam' : 'Cepat & Tajam';
-      const readyPrefix = cfg.keySource === 'embedded' ? 'AI Siap (Bawaan APK)' : 'AI Siap';
+        'inline-flex items-center gap-1.5 max-w-full px-2.5 py-0.5 rounded-full text-[11px] font-medium border pill-paid whitespace-nowrap overflow-hidden transition';
+      dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 live-dot';
+      const modeLbl = cfg.speedMode === 'deep' ? 'Mendalam' : 'Cepat';
+      const readyPrefix = cfg.keySource === 'embedded' ? 'AI Siap (APK)' : 'AI Siap';
       label.textContent = `${readyPrefix} • ${cfg.model} • ${modeLbl}`;
     } else {
       badge.className =
-        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:opacity-85 transition';
-      dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+        'inline-flex items-center gap-1.5 max-w-full px-2.5 py-0.5 rounded-full text-[11px] font-medium border pill-unpaid whitespace-nowrap overflow-hidden transition';
+      dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0';
       label.textContent = 'Belum Set API Key';
     }
   }
@@ -2571,10 +2574,10 @@ export function renderAiChatUi() {
   const bubbles = state.aiChatHistory.map((msg) => {
     if (msg.role === 'user') {
       return `
-        <div class="flex justify-end">
-          <div class="max-w-[85%] sm:max-w-[78%] px-3.5 py-2.5 rounded-2xl rounded-br-md btn-primary text-xs sm:text-sm leading-relaxed">
+        <div class="flex justify-end chat-bubble-in">
+          <div class="max-w-[85%] sm:max-w-[78%] px-3.5 py-2 rounded-xl rounded-br-sm btn-primary text-xs sm:text-[13px] leading-relaxed">
             <p class="whitespace-pre-wrap break-words">${escapeHtml(msg.text)}</p>
-            <p class="text-[10px] opacity-65 mt-1 text-right num">${escapeHtml(msg.time || '')}</p>
+            <p class="text-[10px] opacity-60 mt-1 text-right num">${escapeHtml(msg.time || '')}</p>
           </div>
         </div>
       `;
@@ -2585,16 +2588,15 @@ export function renderAiChatUi() {
       const inner = msg.text
         ? renderSafeAiMarkdown(msg.text)
         : `<div class="flex items-center gap-2.5 py-0.5">
-             <span class="w-4 h-4 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 spin-ring shrink-0"></span>
-             <span id="aiChatStreamingStatus" class="muted font-medium">${escapeHtml(statusLabel)}</span>
+             <span class="typing-dots shrink-0" aria-hidden="true"><span></span><span></span><span></span></span>
+             <span id="aiChatStreamingStatus" class="muted text-xs">${escapeHtml(statusLabel)}</span>
            </div>`;
       return `
-        <div class="flex justify-start">
-          <div class="max-w-[92%] sm:max-w-[85%] px-4 py-3 rounded-2xl rounded-bl-md card text-xs sm:text-sm">
-            <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+        <div class="flex justify-start chat-bubble-in">
+          <div class="max-w-[92%] sm:max-w-[85%] px-3.5 py-2.5 rounded-xl rounded-bl-sm subtle text-xs sm:text-[13px]">
+            <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-medium uppercase tracking-wider muted">
               <i data-lucide="sparkles" class="w-3 h-3"></i>
-              <span>AI Advisor</span>
-              <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span>AI Insights</span>
               <span class="muted font-normal num ml-auto">${escapeHtml(msg.time || '')}</span>
             </div>
             <div id="aiChatStreamingBody" class="ai-markdown-body">${inner}</div>
@@ -2610,11 +2612,11 @@ export function renderAiChatUi() {
         : '';
     const backupNote = renderBackupModelNote(msg.fallbackNote || '');
     return `
-      <div class="flex justify-start">
-        <div class="max-w-[92%] sm:max-w-[85%] px-4 py-3 rounded-2xl rounded-bl-md card text-xs sm:text-sm">
-          <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+      <div class="flex justify-start chat-bubble-in">
+        <div class="max-w-[92%] sm:max-w-[85%] px-3.5 py-2.5 rounded-xl rounded-bl-sm subtle text-xs sm:text-[13px]">
+          <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-medium uppercase tracking-wider muted">
             <i data-lucide="sparkles" class="w-3 h-3"></i>
-            <span>AI Advisor</span>
+            <span>AI Insights</span>
             <span class="muted font-normal num ml-auto">${escapeHtml(msg.time || '')}</span>
           </div>
           <div class="ai-markdown-body">${renderSafeAiMarkdown(msg.text)}</div>

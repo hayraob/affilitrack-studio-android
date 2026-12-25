@@ -189,7 +189,20 @@ export function renderHolidayList() {
     .map((h) => {
       const dt = parseDateValue(h.date);
       const days = dt ? Math.ceil((dt.getTime() - now.getTime()) / 86400000) : 0;
-      return `<div class="flex items-center justify-between gap-3 p-3 rounded-2xl subtle"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><p class="text-xs sm:text-sm font-bold truncate">${escapeHtml(h.localName)}</p><span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${h.verified ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}">${h.verified ? 'Terkonfirmasi Resmi' : 'Perkiraan'}</span></div><p class="text-[11px] muted mt-0.5">${formatLongDateId(dt)}</p></div><span class="num shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold card">${days <= 0 ? 'Hari Ini' : `H-${days}`}</span></div>`;
+      const badgeCls = h.verified ? 'pill-paid' : 'pill-unpaid';
+      const badgeText = h.verified ? 'Terkonfirmasi Resmi' : 'Perkiraan';
+      return `
+        <div class="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          <div class="min-w-0 flex-1">
+            <p class="text-xs sm:text-[13px] font-semibold leading-snug">${escapeHtml(h.localName)}</p>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-[11px] muted truncate">${formatLongDateId(dt)}</span>
+              <span class="inline-flex items-center shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-medium whitespace-nowrap ${badgeCls}">${badgeText}</span>
+            </div>
+          </div>
+          <span class="num shrink-0 px-2 py-0.5 rounded-md text-[11px] font-medium subtle whitespace-nowrap">${days <= 0 ? 'Hari Ini' : `H-${days}`}</span>
+        </div>
+      `;
     })
     .join('');
 }
@@ -198,14 +211,16 @@ export async function fetchLiveHolidays() {
   const statusEl = document.getElementById('radarApiStatus');
   const srcEl = document.getElementById('holidaySourceText');
   const updEl = document.getElementById('radarLastUpdated');
+  const iconEl = document.getElementById('refreshHolidaysIcon');
+  if (iconEl) iconEl.classList.add('is-spinning');
   try {
     const resp = await fetch('https://date.nager.at/api/v3/NextPublicHolidays/ID');
     if (!resp.ok) throw new Error();
     const json = await resp.json();
     if (Array.isArray(json) && json.length) {
       state.holidays = json.slice(0, 6).map((h) => ({ date: h.date, localName: h.localName || h.name, verified: true }));
-      if (statusEl) statusEl.textContent = 'Terhubung Live • Nager.Date API (Gratis)';
-      if (srcEl) srcEl.textContent = 'Sumber: Live API date.nager.at (Terkonfirmasi Resmi)';
+      if (statusEl) statusEl.textContent = 'Terhubung Live • Nager.Date API';
+      if (srcEl) srcEl.textContent = 'Sumber: Live API date.nager.at (Resmi)';
       if (updEl) updEl.textContent = `Terakhir diperbarui: ${formatDateTimeDisplay(new Date())}`;
       renderHolidayList();
       return;
@@ -214,9 +229,11 @@ export async function fetchLiveHolidays() {
   } catch (_) {
     state.holidays = FALLBACK_HOLIDAYS;
     if (statusEl) statusEl.textContent = 'Mode Kalender Cadangan (Offline)';
-    if (srcEl) srcEl.textContent = 'Kalender cadangan lokal (API eksternal tidak terjangkau)';
+    if (srcEl) srcEl.textContent = 'Kalender cadangan lokal (API tidak terjangkau)';
     if (updEl) updEl.textContent = `Diperbarui (lokal): ${formatDateTimeDisplay(new Date())}`;
     renderHolidayList();
+  } finally {
+    if (iconEl) setTimeout(() => iconEl.classList.remove('is-spinning'), 350);
   }
 }
 
@@ -227,7 +244,7 @@ export function renderRadarCampaigns() {
 
   const activeCount = evaluated.filter((x) => ['START_PROMOTING', 'PEAK_PERIOD', 'ENDING_SOON'].includes(x.info.statusKey)).length;
   const cntEl = document.getElementById('radarActiveCountText');
-  if (cntEl) cntEl.textContent = `${activeCount} kampanye siap/sedang dipromosikan • ${evaluated.length} total`;
+  if (cntEl) cntEl.textContent = `${activeCount} aktif • ${evaluated.length} total`;
 
   const filtered = evaluated.filter(({ info }) => {
     if (state.radarFilter === 'ACTIVE') return ['START_PROMOTING', 'PEAK_PERIOD', 'ENDING_SOON'].includes(info.statusKey);
@@ -241,54 +258,52 @@ export function renderRadarCampaigns() {
     filtered
       .map(({ ev, info }) => {
         const meta = CAMPAIGN_STATUS_META[info.statusKey];
+        const statusBadgeCls = info.statusKey === 'PEAK_PERIOD' ? 'pill-peak' : meta.badge;
         const isPulse = info.statusKey === 'PEAK_PERIOD' || info.statusKey === 'ENDING_SOON';
+        const pctScale = Math.max(0, Math.min(1, info.progressPct / 100));
         return `
-          <article data-camp-card="${ev.id}" data-status="${info.statusKey}" class="card card-lift rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <article data-camp-card="${ev.id}" data-status="${info.statusKey}" class="card card-lift rounded-xl p-4 flex flex-col justify-between gap-3">
             <div class="space-y-3">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold subtle muted">${escapeHtml(ev.category)}</span>
-                <span data-status-pill="${ev.id}" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide border ${meta.badge}">
-                  ${isPulse ? '<span class="relative w-1.5 h-1.5 rounded-full bg-current live-dot"></span>' : ''}
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-medium uppercase tracking-wider subtle-txt truncate">${escapeHtml(ev.category)}</span>
+                <span data-status-pill="${ev.id}" class="inline-flex items-center gap-1.5 shrink-0 px-2 py-0.5 rounded-full text-[9px] font-semibold tracking-wide border whitespace-nowrap ${statusBadgeCls}">
+                  ${isPulse ? '<span class="w-1.5 h-1.5 rounded-full bg-current live-dot"></span>' : ''}
                   ${meta.label}
                 </span>
               </div>
               <div>
-                <h3 class="text-base font-extrabold leading-snug">${escapeHtml(ev.name)}</h3>
+                <h3 class="text-sm font-semibold leading-snug">${escapeHtml(ev.name)}</h3>
                 <p class="text-[11px] muted mt-0.5">${escapeHtml(ev.platform)}</p>
-                <span class="inline-flex items-center mt-1.5 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400">${escapeHtml(ev.verification)}</span>
+                <span class="inline-flex items-center mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral">${escapeHtml(ev.verification)}</span>
               </div>
-              <div class="p-3.5 rounded-2xl subtle space-y-2.5">
-                <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <p class="text-[10px] font-bold uppercase tracking-wider muted">Mulai Promosi (Start)</p>
-                    <p class="num text-xs font-bold mt-0.5">${escapeHtml(formatCampaignStamp(ev.prepStart))}</p>
-                  </div>
+              <div class="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] text-[11px]">
+                <div class="py-2 flex items-center justify-between gap-2">
+                  <span class="subtle-txt">Mulai Promosi</span>
+                  <span class="num font-medium whitespace-nowrap">${escapeHtml(formatCampaignStamp(ev.prepStart))}</span>
                 </div>
-                <div class="border-t border-[var(--border-hairline)] pt-2.5">
-                  <p class="text-[10px] font-bold uppercase tracking-wider muted">Akhir Kampanye (End)</p>
-                  <p class="num text-xs font-bold mt-0.5">${escapeHtml(formatCampaignStamp(ev.campaignEnd))}</p>
+                <div class="py-2 flex items-center justify-between gap-2">
+                  <span class="subtle-txt">Akhir Kampanye</span>
+                  <span class="num font-medium whitespace-nowrap">${escapeHtml(formatCampaignStamp(ev.campaignEnd))}</span>
                 </div>
-                <div class="pt-1">
-                  <div class="h-1.5 w-full rounded-full bg-[var(--border-hairline)] overflow-hidden">
-                    <div data-prog="${ev.id}" class="h-full ${meta.bar} transition-all duration-500" style="width:${Math.round(info.progressPct)}%"></div>
-                  </div>
+                <div class="py-2 flex items-center justify-between gap-2">
+                  <span class="subtle-txt">Durasi</span>
+                  <span data-cd="${ev.id}" class="num font-semibold text-right">${escapeHtml(info.countdownLabel)}</span>
                 </div>
               </div>
-              <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider subtle-txt">Durasi Tersisa</p>
-                <p data-cd="${ev.id}" class="num text-xs font-bold mt-0.5">${escapeHtml(info.countdownLabel)}</p>
+              <div class="h-1 w-full rounded-full bg-[var(--border-hairline)] overflow-hidden">
+                <div data-prog="${ev.id}" class="h-full w-full origin-left ${meta.bar} transition-transform duration-500" style="transform:scaleX(${pctScale.toFixed(3)})"></div>
               </div>
             </div>
-            <div class="pt-3 border-t border-[var(--border-hairline)]">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Rekomendasi Aksi</p>
-              <p data-rec="${ev.id}" class="text-xs muted mt-1 leading-relaxed">${escapeHtml(info.recommendation)}</p>
-              <p class="text-[10px] subtle-txt mt-2">${escapeHtml(ev.basis)}</p>
+            <div>
+              <p class="text-[10px] uppercase tracking-wider font-medium subtle-txt">Rekomendasi Aksi</p>
+              <p data-rec="${ev.id}" class="text-[11px] muted mt-1 leading-relaxed">${escapeHtml(info.recommendation)}</p>
+              <p class="text-[10px] subtle-txt mt-1.5">${escapeHtml(ev.basis)}</p>
             </div>
           </article>
         `;
       })
       .join('') ||
-    `<div class="col-span-full card rounded-2xl p-6 text-center text-xs muted">Tidak ada kampanye pada kategori filter ini.</div>`;
+    `<div class="col-span-full card rounded-xl p-6 text-center text-xs muted">Tidak ada kampanye pada kategori filter ini.</div>`;
   tickClock();
 }
 
@@ -296,7 +311,10 @@ export function tickClock() {
   const now = new Date();
   const el = document.getElementById('radarLiveClock');
   if (el) {
-    el.textContent = `${formatLongDateId(now)} • ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    el.innerHTML = `${formatLongDateId(now)} • ${hh}<span class="clock-colon">:</span>${mm}<span class="clock-colon">:</span>${ss}`;
   }
   let needsRerender = false;
   state.promoEvents.forEach((ev) => {
@@ -309,7 +327,7 @@ export function tickClock() {
     const cd = document.querySelector(`[data-cd="${ev.id}"]`);
     if (cd) cd.textContent = info.countdownLabel;
     const prog = document.querySelector(`[data-prog="${ev.id}"]`);
-    if (prog) prog.style.width = `${Math.round(info.progressPct)}%`;
+    if (prog) prog.style.transform = `scaleX(${Math.max(0, Math.min(1, info.progressPct / 100)).toFixed(3)})`;
   });
   if (needsRerender) renderRadarCampaigns();
 }

@@ -45,33 +45,33 @@ export const SCHEMA_FIELDS = [
 export const STATUS_META = {
   PAID: {
     label: 'Sudah dibayar',
-    color: '#059669',
-    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
+    color: '#4ade80',
+    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
   },
   PROCESSING: {
     label: 'Dalam proses',
-    color: '#0284c7',
-    badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/25',
+    color: '#38bdf8',
+    badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20',
   },
   UNPAID: {
     label: 'Belum dibayar',
-    color: '#d97706',
-    badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
+    color: '#fbbf24',
+    badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
   },
   INELIGIBLE: {
     label: 'Tidak memenuhi syarat',
-    color: '#e11d48',
-    badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25',
+    color: '#fb7185',
+    badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20',
   },
   FROZEN: {
     label: 'Dibekukan / Ditahan',
-    color: '#7c3aed',
-    badge: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/25',
+    color: '#a78bfa',
+    badge: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/20',
   },
   UNKNOWN: {
     label: 'Status Lainnya',
-    color: '#64748b',
-    badge: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25',
+    color: '#71717a',
+    badge: 'bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/20',
   },
 };
 
@@ -87,11 +87,11 @@ export const CAMPAIGN_PREP_CONFIG = {
 };
 
 export const CAMPAIGN_STATUS_META = {
-  UPCOMING:        { label: 'UPCOMING',        badge: 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-hairline)]', bar: 'bg-slate-400' },
-  START_PROMOTING: { label: 'START PROMOTING', badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30', bar: 'bg-emerald-500' },
-  PEAK_PERIOD:     { label: 'PEAK PERIOD',     badge: 'bg-[#111214] dark:bg-emerald-600 text-white border-emerald-500/40', bar: 'bg-emerald-600' },
-  ENDING_SOON:     { label: 'ENDING SOON',     badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35', bar: 'bg-amber-500' },
-  EXPIRED:         { label: 'EXPIRED',         badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25', bar: 'bg-rose-500' },
+  UPCOMING:        { label: 'UPCOMING',        badge: 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-hairline)]', bar: 'bg-zinc-500' },
+  START_PROMOTING: { label: 'START PROMOTING', badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20', bar: 'bg-emerald-400' },
+  PEAK_PERIOD:     { label: 'PEAK PERIOD',     badge: 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] border-transparent', bar: 'bg-[var(--accent-primary)]' },
+  ENDING_SOON:     { label: 'ENDING SOON',     badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20', bar: 'bg-amber-400' },
+  EXPIRED:         { label: 'EXPIRED',         badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20', bar: 'bg-rose-400' },
 };
 
 export const FALLBACK_HOLIDAYS = [

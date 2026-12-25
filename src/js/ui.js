@@ -14,12 +14,17 @@ import {
   formatDateTimeDisplay,
   formatIDR,
   formatNum,
+  initScrollReveals,
   parseDateValue,
   refreshIcons,
   resolveContentUploadDate,
   showToast,
+  syncAllSlidingIndicators,
+  syncMobileDockIndicator,
+  syncSidebarIndicator,
   toggleModal,
   toIsoDate,
+  triggerStaggerIn,
 } from './utils.js';
 import {
   aggregateProducts,
@@ -43,41 +48,187 @@ import { exportCsv, exportPdf, exportWorkbookXlsx } from './export.js';
 
 export { toggleModal };
 
+const TAB_TITLES = {
+  overview: 'Ringkasan',
+  products: 'Produk & Toko',
+  insights: 'Business Insights',
+  orders: 'Data Pesanan',
+  radar: 'Radar Promo',
+};
+
+function setHeaderSubtitleText(text) {
+  const m = document.getElementById('headerSubtitle');
+  const d = document.getElementById('headerSubtitleDesk');
+  if (m) m.textContent = text;
+  if (d) d.textContent = text;
+}
+
+function lockMobileIndicator(tab) {
+  const ind = document.getElementById('mobActiveIndicator');
+  const activeBtn = document.querySelector(`.mob-tab[data-tab="${tab}"]`);
+  const wrap = ind?.parentElement;
+  if (!ind || !activeBtn || !wrap) return;
+  const wRect = wrap.getBoundingClientRect();
+  const bRect = activeBtn.getBoundingClientRect();
+  if (wRect.width > 0 && bRect.width > 0) {
+    ind.style.width = `${bRect.width}px`;
+    ind.style.transform = `translateX(${bRect.left - wRect.left}px)`;
+    return;
+  }
+  const order = ['overview', 'products', 'insights', 'orders', 'radar'];
+  const idx = Math.max(0, order.indexOf(tab));
+  ind.style.width = '20%';
+  ind.style.transform = `translateX(${idx * 100}%)`;
+}
+
+function setUploadCtaTone(hasData) {
+  const btn = document.getElementById('btnUploadTrigger');
+  if (!btn) return;
+  btn.className = hasData
+    ? 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold btn-primary shrink-0'
+    : 'hidden items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold btn-primary shrink-0';
+}
+
+let uploadPillTimer = null;
+let dropzoneFlashTimer = null;
+
+function flashEmptyDropzone() {
+  const ez = document.getElementById('emptyDropZone');
+  if (!ez) return;
+  ez.classList.remove('is-flash');
+  void ez.offsetWidth;
+  ez.classList.add('is-flash');
+  clearTimeout(dropzoneFlashTimer);
+  dropzoneFlashTimer = setTimeout(() => ez.classList.remove('is-flash'), 700);
+}
+
+function showUploadFirstPill() {
+  const c = document.getElementById('toastContainer');
+  if (!c) {
+    showToast('Upload laporan dulu.', 'info');
+    return;
+  }
+  flashEmptyDropzone();
+
+  // Reuse & pulse existing upload pill on rapid taps instead of stacking
+  const existing = c.querySelector('.toast-item[data-pill="upload-first"]');
+  if (existing) {
+    existing.classList.remove('is-leaving', 'is-pulsing');
+    void existing.offsetWidth;
+    existing.classList.add('is-shown', 'is-pulsing');
+    const oldTimer = existing.querySelector('.toast-timer');
+    if (oldTimer) {
+      oldTimer.style.animation = 'none';
+      void oldTimer.offsetWidth;
+      oldTimer.style.animation = '';
+    }
+    clearTimeout(uploadPillTimer);
+    uploadPillTimer = setTimeout(() => {
+      existing.classList.remove('is-shown');
+      existing.classList.add('is-leaving');
+      setTimeout(() => existing.remove(), 220);
+    }, 3200);
+    return;
+  }
+
+  c.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'toast-item pointer-events-auto flex items-center gap-2';
+  el.dataset.pill = 'upload-first';
+
+  const icon = document.createElement('span');
+  icon.className = 'w-3.5 h-3.5 shrink-0 inline-flex items-center justify-center text-amber-600 dark:text-amber-400';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+
+  const txt = document.createElement('span');
+  txt.textContent = 'Upload laporan dulu.';
+
+  const act = document.createElement('button');
+  act.type = 'button';
+  act.className = 'toast-item-action text-[12px] leading-none shrink-0';
+  act.textContent = 'Upload';
+  act.addEventListener('click', () => {
+    const fi = document.getElementById('fileInput');
+    if (fi) fi.click();
+    el.classList.remove('is-shown');
+    el.classList.add('is-leaving');
+    setTimeout(() => el.remove(), 220);
+  });
+
+  const timer = document.createElement('span');
+  timer.className = 'toast-timer bg-amber-400';
+
+  el.appendChild(icon);
+  el.appendChild(txt);
+  el.appendChild(act);
+  el.appendChild(timer);
+  c.appendChild(el);
+
+  requestAnimationFrame(() => el.classList.add('is-shown'));
+  clearTimeout(uploadPillTimer);
+  uploadPillTimer = setTimeout(() => {
+    el.classList.remove('is-shown');
+    el.classList.add('is-leaving');
+    setTimeout(() => el.remove(), 220);
+  }, 3200);
+}
+
 export function updatePresetButtons(active) {
   document.querySelectorAll('.preset-btn').forEach((b) => {
-    b.className =
-      b.dataset.preset === active
-        ? 'preset-btn px-3 py-1 rounded-lg font-semibold bg-[var(--bg-surface)]'
-        : 'preset-btn px-3 py-1 rounded-lg font-medium muted';
+    const isActive = b.dataset.preset === active;
+    b.className = isActive
+      ? 'preset-btn is-seg-active px-2.5 py-1 rounded-md font-medium'
+      : 'preset-btn px-2.5 py-1 rounded-md font-medium muted';
   });
+  requestAnimationFrame(syncAllSlidingIndicators);
 }
 
 export function switchTab(tab) {
   if (!state.hasData && tab !== 'radar' && tab !== 'overview') {
-    showToast('Upload laporan affiliate terlebih dahulu.', 'info');
+    showUploadFirstPill();
     tab = 'overview';
   }
   state.activeTab = tab;
   document.querySelectorAll('.desk-tab, .mob-tab').forEach((b) => {
     b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false');
   });
+  const topTitle = document.getElementById('desktopTopbarTitle');
+  if (topTitle) topTitle.textContent = TAB_TITLES[tab] || 'AffiliTrack';
+
+  syncSidebarIndicator(tab);
+  syncMobileDockIndicator(tab);
+  lockMobileIndicator(tab);
+
   if (!state.hasData) {
     document.getElementById('emptyStateView')?.classList.toggle('hidden', tab === 'radar');
     document.getElementById('tab-radar')?.classList.toggle('hidden', tab !== 'radar');
   } else {
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
-    Object.values(state.charts).forEach((ch) => ch && ch.resize());
+    const activePanel = document.getElementById(`tab-${tab}`);
+    if (activePanel) {
+      triggerStaggerIn(activePanel);
+      initScrollReveals();
+    }
+    requestAnimationFrame(() => {
+      syncAllSlidingIndicators();
+      Object.values(state.charts).forEach((ch) => ch && ch.resize());
+    });
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 export function applyTheme(dark) {
+  const oldIcon = document.getElementById('themeIcon');
+  if (oldIcon) oldIcon.classList.add('is-rotating');
   document.documentElement.classList.toggle('dark', dark);
-  const btn = document.getElementById('btnThemeToggle');
-  if (btn) {
-    btn.innerHTML = `<i id="themeIcon" data-lucide="${dark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
-    refreshIcons();
-  }
+  setTimeout(() => {
+    const btn = document.getElementById('btnThemeToggle');
+    if (btn) {
+      btn.innerHTML = `<i id="themeIcon" data-lucide="${dark ? 'sun' : 'moon'}" class="w-4 h-4 theme-swap"></i>`;
+      refreshIcons();
+    }
+  }, 80);
   try {
     localStorage.setItem(STORAGE_THEME_KEY, dark ? 'dark' : 'light');
   } catch (_) {}
@@ -93,6 +244,11 @@ export function runProcessingAnimation(fileName, onComplete) {
   const overlay = document.getElementById('processingOverlay');
   const bar = document.getElementById('procProgressBar');
   const label = document.getElementById('procFileLabel');
+  const ticker = document.getElementById('procTicker');
+  const title = document.getElementById('procTitle');
+  const iconWrap = document.getElementById('procIconWrap');
+  const idleIcon = document.getElementById('procIdleIcon');
+  const checkSvg = document.getElementById('procCheckSvg');
   const steps = document.querySelectorAll('#procSteps li');
 
   if (!overlay || !bar || !steps.length) {
@@ -101,46 +257,66 @@ export function runProcessingAnimation(fileName, onComplete) {
   }
 
   if (label) label.textContent = fileName || 'Membaca file...';
+  if (title) title.textContent = 'Memproses Laporan Affiliate';
+  if (iconWrap) iconWrap.classList.remove('is-done');
+  if (idleIcon) idleIcon.classList.remove('hidden');
+  if (checkSvg) checkSvg.classList.add('hidden');
 
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     if (typeof onComplete === 'function') onComplete();
     return;
   }
 
+  const tickerLabels = [
+    'Membaca workbook…',
+    'Mendeteksi kolom…',
+    'Deduplikasi multi-SKU…',
+    'Menghitung metrik…',
+  ];
+
+  const swapTicker = (text) => {
+    if (!ticker) return;
+    ticker.classList.add('is-swapping');
+    const t = setTimeout(() => {
+      ticker.textContent = text;
+      ticker.classList.remove('is-swapping');
+    }, 110);
+    activeProcTimers.push(t);
+  };
+
+  if (ticker) ticker.textContent = tickerLabels[0];
+
   steps.forEach((li, idx) => {
     li.className = 'flex items-center gap-2.5 subtle-txt';
     const d = li.querySelector('.step-dot');
     if (d) {
-      d.className = 'step-dot w-5 h-5 rounded-full border border-[#D2D2CB] dark:border-white/20 flex items-center justify-center text-[10px] shrink-0';
+      d.className = 'step-dot w-4 h-4 rounded-full border border-[var(--border-strong)] flex items-center justify-center text-[9px] shrink-0';
       d.textContent = String(idx + 1);
     }
   });
 
-  bar.style.width = '0%';
-  overlay.classList.remove('hidden', 'opacity-100');
-  overlay.classList.add('flex', 'opacity-0');
-  // Force reflow so opacity-0 -> opacity-100 transitions smoothly
-  void overlay.offsetWidth;
-  overlay.classList.remove('opacity-0');
-  overlay.classList.add('opacity-100');
+  bar.style.transform = 'scaleX(0)';
+  overlay.classList.remove('hidden', 'is-open');
+  overlay.classList.add('flex');
+  requestAnimationFrame(() => requestAnimationFrame(() => overlay.classList.add('is-open')));
 
-  const stepDelays = [90, 300, 520, 740];
+  const stepDelays = [90, 290, 490, 690];
   const stepCount = steps.length;
 
   stepDelays.forEach((delay, idx) => {
     const timer = setTimeout(() => {
-      const pct = Math.min(100, Math.round(((idx + 1) / stepCount) * 100));
-      bar.style.width = `${pct}%`;
+      bar.style.transform = `scaleX(${Math.min(1, (idx + 1) / stepCount)})`;
+      if (tickerLabels[idx]) swapTicker(tickerLabels[idx]);
       steps.forEach((li, si) => {
         const d = li.querySelector('.step-dot');
         if (!d) return;
         if (si < idx) {
-          li.className = 'flex items-center gap-2.5 font-medium';
-          d.className = 'step-dot w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] shrink-0';
+          li.className = 'flex items-center gap-2.5 muted';
+          d.className = 'step-dot w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[9px] shrink-0';
           d.textContent = '✓';
         } else if (si === idx) {
-          li.className = 'flex items-center gap-2.5 font-bold';
-          d.className = 'step-dot w-5 h-5 rounded-full bg-[#111214] dark:bg-white text-white dark:text-[#111214] flex items-center justify-center text-[10px] shrink-0';
+          li.className = 'flex items-center gap-2.5 font-medium text-[var(--text-ink)]';
+          d.className = 'step-dot w-4 h-4 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] flex items-center justify-center text-[9px] shrink-0';
         }
       });
     }, delay);
@@ -148,31 +324,34 @@ export function runProcessingAnimation(fileName, onComplete) {
   });
 
   const finishTimer = setTimeout(() => {
-    bar.style.width = '100%';
+    bar.style.transform = 'scaleX(1)';
+    swapTicker('Selesai!');
+    if (title) title.textContent = 'Laporan Siap Dianalisis';
+    if (idleIcon) idleIcon.classList.add('hidden');
+    if (checkSvg) checkSvg.classList.remove('hidden');
+    if (iconWrap) iconWrap.classList.add('is-done');
     const lastStep = steps[steps.length - 1];
     if (lastStep) {
-      lastStep.className = 'flex items-center gap-2.5 font-medium';
+      lastStep.className = 'flex items-center gap-2.5 muted';
       const lastDot = lastStep.querySelector('.step-dot');
       if (lastDot) {
-        lastDot.className = 'step-dot w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] shrink-0';
+        lastDot.className = 'step-dot w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[9px] shrink-0';
         lastDot.textContent = '✓';
       }
     }
 
     const fadeTimer = setTimeout(() => {
-      overlay.classList.remove('opacity-100');
-      overlay.classList.add('opacity-0');
-
+      overlay.classList.remove('is-open');
       const hideTimer = setTimeout(() => {
         overlay.classList.add('hidden');
-        overlay.classList.remove('flex', 'opacity-0');
+        overlay.classList.remove('flex');
         activeProcTimers = [];
         if (typeof onComplete === 'function') onComplete();
-      }, 200);
+      }, 240);
       activeProcTimers.push(hideTimer);
-    }, 180);
+    }, 340);
     activeProcTimers.push(fadeTimer);
-  }, 940);
+  }, 880);
   activeProcTimers.push(finishTimer);
 }
 
@@ -243,12 +422,38 @@ export function renderKPIs(data, pop) {
   animateCounter('kpiNetUnits', netUnits, (v) => `${formatNum(v)} unit`);
   animateCounter('kpiAov', aov, formatCompactIDR);
 
-  document.getElementById('kpiValidPotentialSub').textContent = `Total Potensi Valid: ${formatIDR(totalValidPot)}`;
+  document.getElementById('kpiValidPotentialSub').textContent = `Potensi Valid: ${formatIDR(totalValidPot)}`;
   document.getElementById('kpiPaidRatePill').textContent = `${paidPct.toFixed(1)}% Cair`;
   document.getElementById('kpiHeroOrdersText').textContent = `${formatNum(validOrders.size)} / ${formatNum(allOrders.size)} valid`;
-  document.getElementById('barPaid').style.width = `${paidPct}%`;
-  document.getElementById('barProcessing').style.width = `${procPct}%`;
-  document.getElementById('barUnpaid').style.width = `${unpPct}%`;
+
+  // GPU-composited scaleX proportion & KPI tick bars (no width animation)
+  const bp = document.getElementById('barPaid');
+  const bpr = document.getElementById('barProcessing');
+  const bu = document.getElementById('barUnpaid');
+  const setHeroBar = (el, pct, offsetPct) => {
+    if (!el) return;
+    el.style.position = 'absolute';
+    el.style.top = '0';
+    el.style.bottom = '0';
+    el.style.left = `${offsetPct}%`;
+    el.style.width = `${pct}%`;
+    el.style.transformOrigin = 'left center';
+    el.style.transform = `scaleX(${pct > 0 ? 1 : 0})`;
+  };
+  if (bp?.parentElement) bp.parentElement.style.position = 'relative';
+  setHeroBar(bp, paidPct, 0);
+  setHeroBar(bpr, procPct, paidPct);
+  setHeroBar(bu, unpPct, paidPct + procPct);
+
+  const setTick = (id, pct) => {
+    const el = document.getElementById(id);
+    if (el) el.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100)).toFixed(3)})`;
+  };
+  setTick('tickBarPaid', paidPct);
+  setTick('tickBarProcessing', procPct);
+  setTick('tickBarUnpaid', unpPct);
+  const lostOrderPct = allOrders.size > 0 ? (lostOrders.size / allOrders.size) * 100 : 0;
+  setTick('tickBarLost', lostOrderPct);
 
   document.getElementById('kpiPaidSub').textContent = `${formatNum(grp.PAID.orders.size)} pesanan • ${formatNum(grp.PAID.units)} unit`;
   document.getElementById('kpiProcessingSub').textContent = `${formatNum(grp.PROCESSING.orders.size)} pesanan • ${formatNum(grp.PROCESSING.units)} unit`;
@@ -272,11 +477,11 @@ export function renderKPIs(data, pop) {
   const popSub = document.getElementById('kpiPopSub');
   if (pop.comparable && pop.commPct !== null) {
     popEl.textContent = `${pop.commPct >= 0 ? '+' : ''}${pop.commPct.toFixed(1)}%`;
-    popEl.className = `num text-base font-bold mt-1 truncate ${pop.commPct >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`;
+    popEl.className = `num text-sm sm:text-base font-semibold mt-1 truncate ${pop.commPct >= 0 ? 'text-[var(--sem-paid)]' : 'text-[var(--sem-lost)]'}`;
     popSub.textContent = `${pop.halfDays}H akhir vs ${pop.halfDays}H awal`;
   } else {
     popEl.textContent = 'Belum cukup';
-    popEl.className = 'num text-base font-bold mt-1 truncate muted';
+    popEl.className = 'num text-sm sm:text-base font-semibold mt-1 truncate muted';
     popSub.textContent = pop.note || 'Butuh minimal 4 hari';
   }
 }
@@ -304,26 +509,74 @@ export function renderProductsAndShops(data) {
     .filter((p) => !q || p.name.toLowerCase().includes(q) || p.shop.toLowerCase().includes(q))
     .sort((a, b) => b[metric] - a[metric]);
 
-  document.getElementById('productCountLabel').textContent = `${formatNum(list.length)} produk unik — klik baris untuk detail`;
+  document.getElementById('productCountLabel').textContent = `${formatNum(list.length)} produk unik — ketuk untuk detail`;
+
+  const desktopRows = list
+    .map((p) => {
+      const pct = p.orders.size > 0 ? Math.round((p.validOrders.size / p.orders.size) * 100) : 0;
+      const pctCls = pct >= 75 ? 'pill-paid' : pct >= 50 ? 'pill-unpaid' : 'pill-lost';
+      return `
+        <tr data-prod-key="${escapeHtml(p.key)}" class="prod-row cursor-pointer hover:bg-[var(--accent-soft)] transition-colors">
+          <td class="py-3 pr-3 max-w-xs"><p class="font-medium line-clamp-2 leading-snug">${escapeHtml(p.name)}</p><p class="text-[11px] subtle-txt mt-0.5">${escapeHtml(p.shop)}</p></td>
+          <td class="py-3 px-2 text-right num muted whitespace-nowrap">${escapeHtml(p.rateStr)}</td>
+          <td class="py-3 px-2 text-right num muted">${formatNum(p.orders.size)}</td>
+          <td class="py-3 px-2 text-right num font-semibold">${formatNum(p.units)}</td>
+          <td class="py-3 px-2 text-right num ${p.refunds > 0 ? 'text-[var(--sem-lost)] font-semibold' : 'subtle-txt'}">${formatNum(p.refunds)}</td>
+          <td class="py-3 px-2 text-right num idr-nowrap muted">${formatIDR(p.gmv)}</td>
+          <td class="py-3 px-2 text-right num idr-nowrap font-semibold text-[var(--sem-paid)]">${formatIDR(p.paidComm)}</td>
+          <td class="py-3 px-2 text-right num idr-nowrap text-[var(--sem-proc)]">${formatIDR(p.pendingComm)}</td>
+          <td class="py-3 pl-2 text-right"><span class="num inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${pctCls}">${pct}%</span></td>
+        </tr>
+      `;
+    })
+    .join('');
+
   document.getElementById('productTableBody').innerHTML =
-    list
-      .map((p) => {
-        const pct = p.orders.size > 0 ? Math.round((p.validOrders.size / p.orders.size) * 100) : 0;
-        return `
-          <tr data-prod-key="${escapeHtml(p.key)}" class="prod-row cursor-pointer hover:bg-[var(--bg-subtle)]">
-            <td class="py-3 pr-3 max-w-xs"><p class="font-semibold line-clamp-2 leading-snug">${escapeHtml(p.name)}</p><p class="text-[11px] muted mt-0.5">${escapeHtml(p.shop)}</p></td>
-            <td class="py-3 px-2 text-right num muted">${escapeHtml(p.rateStr)}</td>
-            <td class="py-3 px-2 text-right num">${formatNum(p.orders.size)}</td>
-            <td class="py-3 px-2 text-right num font-bold">${formatNum(p.units)}</td>
-            <td class="py-3 px-2 text-right num ${p.refunds > 0 ? 'text-rose-600 font-bold' : 'subtle-txt'}">${formatNum(p.refunds)}</td>
-            <td class="py-3 px-2 text-right num muted">${formatIDR(p.gmv)}</td>
-            <td class="py-3 px-2 text-right num font-bold text-emerald-700 dark:text-emerald-400">${formatIDR(p.paidComm)}</td>
-            <td class="py-3 px-2 text-right num text-sky-700 dark:text-sky-400">${formatIDR(p.pendingComm)}</td>
-            <td class="py-3 pl-2 text-right"><span class="num inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold ${pct >= 75 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : pct >= 50 ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'}">${pct}%</span></td>
-          </tr>
-        `;
-      })
-      .join('') || `<tr><td colspan="9" class="py-8 text-center muted">Tidak ada produk yang cocok.</td></tr>`;
+    desktopRows || `<tr><td colspan="9" class="py-8 text-center muted">Tidak ada produk yang cocok.</td></tr>`;
+
+  // Mobile vertical stacked card-rows (ZERO horizontal scroll trap, ZERO flicker)
+  const prodMob = document.getElementById('productMobileList');
+  if (prodMob) {
+    prodMob.innerHTML =
+      list
+        .map((p) => {
+          const pct = p.orders.size > 0 ? Math.round((p.validOrders.size / p.orders.size) * 100) : 0;
+          const pctCls = pct >= 75 ? 'pill-paid' : pct >= 50 ? 'pill-unpaid' : 'pill-lost';
+          return `
+            <div data-prod-key="${escapeHtml(p.key)}" class="prod-row py-3.5 first:pt-1 last:pb-1 cursor-pointer active:opacity-75 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold leading-snug break-words">${escapeHtml(p.name)}</p>
+                  <p class="text-[11px] subtle-txt mt-0.5 truncate">${escapeHtml(p.shop)}</p>
+                </div>
+                <span class="num shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral whitespace-nowrap">${escapeHtml(p.rateStr || '-')}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                <div class="min-w-0">
+                  <span class="block text-[10px] subtle-txt">GMV</span>
+                  <span class="num idr-nowrap font-medium">${formatIDR(p.gmv)}</span>
+                </div>
+                <div class="min-w-0">
+                  <span class="block text-[10px] subtle-txt">Komisi Cair</span>
+                  <span class="num idr-nowrap font-semibold text-[var(--sem-paid)]">${formatIDR(p.paidComm)}</span>
+                </div>
+                <div class="min-w-0">
+                  <span class="block text-[10px] subtle-txt">Pending</span>
+                  <span class="num idr-nowrap font-medium text-[var(--sem-proc)]">${formatIDR(p.pendingComm)}</span>
+                </div>
+                <div class="min-w-0 flex items-end justify-between gap-1.5">
+                  <div>
+                    <span class="block text-[10px] subtle-txt">Pesanan / Unit</span>
+                    <span class="num font-medium whitespace-nowrap">${formatNum(p.orders.size)} / ${formatNum(p.units)}${p.refunds > 0 ? ` <span class="text-[var(--sem-lost)]">(-${formatNum(p.refunds)})</span>` : ''}</span>
+                  </div>
+                  <span class="num px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${pctCls}">${pct}%</span>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('') || `<p class="py-6 text-center text-xs muted">Tidak ada produk yang cocok.</p>`;
+  }
 
   const shopMap = new Map();
   const cidMap = new Map();
@@ -357,32 +610,78 @@ export function renderProductsAndShops(data) {
     else if (isPotentialStatus(r.statusKey)) c.pending += r.estComm;
   });
 
+  const sortedShops = Array.from(shopMap.values()).sort((a, b) => b.paid + b.pending - (a.paid + a.pending));
   document.getElementById('shopTableBody').innerHTML =
-    Array.from(shopMap.values())
-      .sort((a, b) => b.paid + b.pending - (a.paid + a.pending))
+    sortedShops
       .map((s) => {
         const bPct = s.orders.size > 0 ? Math.round((s.lost.size / s.orders.size) * 100) : 0;
-        return `<tr class="hover:bg-[var(--bg-subtle)]"><td class="py-2.5 pr-2"><button type="button" data-shop-jump="${escapeHtml(s.name)}" class="shop-jump-btn text-left font-bold hover:text-emerald-600 underline decoration-[var(--border-strong)] underline-offset-4">${escapeHtml(s.name)}</button></td><td class="py-2.5 px-2 text-right num font-bold">${formatNum(s.units)}</td><td class="py-2.5 px-2 text-right num muted">${formatCompactIDR(s.gmv)}</td><td class="py-2.5 px-2 text-right num font-bold text-emerald-700 dark:text-emerald-400">${formatIDR(s.paid)}</td><td class="py-2.5 pl-2 text-right num muted">${bPct}%</td></tr>`;
+        return `<tr class="hover:bg-[var(--accent-soft)] transition-colors"><td class="py-2.5 pr-2"><button type="button" data-shop-jump="${escapeHtml(s.name)}" class="shop-jump-btn text-left font-medium hover:underline underline-offset-4 decoration-[var(--border-strong)]">${escapeHtml(s.name)}</button></td><td class="py-2.5 px-2 text-right num font-medium">${formatNum(s.units)}</td><td class="py-2.5 px-2 text-right num idr-nowrap muted">${formatCompactIDR(s.gmv)}</td><td class="py-2.5 px-2 text-right num idr-nowrap font-semibold text-[var(--sem-paid)]">${formatIDR(s.paid)}</td><td class="py-2.5 pl-2 text-right num muted">${bPct}%</td></tr>`;
       })
       .join('') || `<tr><td colspan="5" class="py-6 text-center muted">Tidak ada toko.</td></tr>`;
 
+  const shopMob = document.getElementById('shopMobileList');
+  if (shopMob) {
+    shopMob.innerHTML =
+      sortedShops
+        .map((s) => {
+          const bPct = s.orders.size > 0 ? Math.round((s.lost.size / s.orders.size) * 100) : 0;
+          return `
+            <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <button type="button" data-shop-jump="${escapeHtml(s.name)}" class="shop-jump-btn text-left text-xs font-semibold truncate block max-w-full hover:underline">${escapeHtml(s.name)}</button>
+                <p class="text-[11px] subtle-txt mt-0.5 num">${formatNum(s.units)} unit • GMV <span class="idr-nowrap">${formatCompactIDR(s.gmv)}</span> • Batal ${bPct}%</p>
+              </div>
+              <span class="num idr-nowrap text-xs font-semibold text-[var(--sem-paid)] shrink-0">${formatIDR(s.paid)}</span>
+            </div>
+          `;
+        })
+        .join('') || `<p class="py-5 text-center text-xs muted">Tidak ada toko.</p>`;
+  }
+
+  const sortedContents = Array.from(cidMap.values())
+    .sort((a, b) => b.paid + b.pending - (a.paid + a.pending))
+    .slice(0, 20);
+
   document.getElementById('contentTableBody').innerHTML =
-    Array.from(cidMap.values())
-      .sort((a, b) => b.paid + b.pending - (a.paid + a.pending))
-      .slice(0, 20)
+    sortedContents
       .map(
         (c) => `
-          <tr data-cid-detail="${escapeHtml(c.id)}" class="cid-row cursor-pointer hover:bg-[var(--bg-subtle)]">
-            <td class="py-2.5 pr-2 num font-semibold whitespace-nowrap">${escapeHtml(c.id)}</td>
-            <td class="py-2.5 px-2 whitespace-nowrap text-[11px] ${c.uploadInfo.valid ? 'font-medium' : 'subtle-txt italic'}">${escapeHtml(c.uploadInfo.label)}</td>
-            <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded-md text-[10px] font-semibold subtle">${escapeHtml(c.type)}</span></td>
-            <td class="py-2.5 px-2 text-right num font-bold">${formatNum(c.units)}</td>
-            <td class="py-2.5 px-2 text-right num font-bold text-emerald-700 dark:text-emerald-400">${formatIDR(c.paid)}</td>
-            <td class="py-2.5 pl-2 text-right num text-sky-700 dark:text-sky-400">${formatIDR(c.pending)}</td>
+          <tr data-cid-detail="${escapeHtml(c.id)}" class="cid-row cursor-pointer hover:bg-[var(--accent-soft)] transition-colors">
+            <td class="py-2.5 pr-2 num font-medium whitespace-nowrap">${escapeHtml(c.id)}</td>
+            <td class="py-2.5 px-2 whitespace-nowrap text-[11px] ${c.uploadInfo.valid ? 'muted' : 'subtle-txt italic'}">${escapeHtml(c.uploadInfo.label)}</td>
+            <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral whitespace-nowrap">${escapeHtml(c.type)}</span></td>
+            <td class="py-2.5 px-2 text-right num font-medium">${formatNum(c.units)}</td>
+            <td class="py-2.5 px-2 text-right num idr-nowrap font-semibold text-[var(--sem-paid)]">${formatIDR(c.paid)}</td>
+            <td class="py-2.5 pl-2 text-right num idr-nowrap text-[var(--sem-proc)]">${formatIDR(c.pending)}</td>
           </tr>
         `
       )
       .join('') || `<tr><td colspan="6" class="py-6 text-center muted">Tidak ada ID konten.</td></tr>`;
+
+  const cidMob = document.getElementById('contentMobileList');
+  if (cidMob) {
+    cidMob.innerHTML =
+      sortedContents
+        .map(
+          (c) => `
+            <div data-cid-detail="${escapeHtml(c.id)}" class="cid-row py-3 first:pt-1 last:pb-1 cursor-pointer active:opacity-75 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="num text-xs font-semibold truncate">${escapeHtml(c.id)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral shrink-0 whitespace-nowrap">${escapeHtml(c.type)}</span>
+              </div>
+              <p class="text-[10px] subtle-txt truncate">${escapeHtml(c.uploadInfo.label)}</p>
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="num muted">${formatNum(c.units)} unit</span>
+                <div class="flex items-center gap-3">
+                  <span class="num idr-nowrap font-semibold text-[var(--sem-paid)]">${formatIDR(c.paid)}</span>
+                  <span class="num idr-nowrap text-[var(--sem-proc)]">${formatIDR(c.pending)}</span>
+                </div>
+              </div>
+            </div>
+          `
+        )
+        .join('') || `<p class="py-5 text-center text-xs muted">Tidak ada ID konten.</p>`;
+  }
 }
 
 export function renderOrdersTab(data) {
@@ -421,39 +720,91 @@ export function renderOrdersTab(data) {
         let commCellHtml = '';
         if (r.statusKey === 'PAID') {
           commCellHtml = `
-            <p class="num font-bold text-emerald-700 dark:text-emerald-400">${formatIDR(r.finalEarned)}</p>
-            <p class="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-400/80">Cair</p>
+            <p class="num idr-nowrap font-semibold text-[var(--sem-paid)]">${formatIDR(r.finalEarned)}</p>
+            <p class="text-[10px] text-[var(--sem-paid)] opacity-80">Cair</p>
           `;
         } else if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') {
-          const colorCls =
-            r.statusKey === 'PROCESSING'
-              ? 'text-sky-700 dark:text-sky-400'
-              : 'text-amber-700 dark:text-amber-400';
+          const colorCls = r.statusKey === 'PROCESSING' ? 'text-[var(--sem-proc)]' : 'text-[var(--sem-unpaid)]';
           commCellHtml = `
-            <p class="num font-bold ${colorCls}">${formatIDR(r.estComm)}</p>
-            <p class="text-[10px] font-semibold ${colorCls} opacity-85">Estimasi</p>
+            <p class="num idr-nowrap font-semibold ${colorCls}">${formatIDR(r.estComm)}</p>
+            <p class="text-[10px] ${colorCls} opacity-80">Estimasi</p>
           `;
         } else {
           const lostTag = r.statusKey === 'FROZEN' ? 'Ditahan' : r.statusKey === 'UNKNOWN' ? 'Lainnya' : 'Hangus';
           commCellHtml = `
-            <p class="num font-semibold subtle-txt">${formatIDR(0)}</p>
-            <p class="text-[10px] muted">${lostTag}${r.estComm > 0 ? ` • Est. ${formatCompactIDR(r.estComm)}` : ''}</p>
+            <p class="num idr-nowrap font-medium subtle-txt">${formatIDR(0)}</p>
+            <p class="text-[10px] subtle-txt">${lostTag}${r.estComm > 0 ? ` • Est. ${formatCompactIDR(r.estComm)}` : ''}</p>
           `;
         }
 
         return `
-          <tr class="hover:bg-[var(--bg-subtle)]">
-            <td class="py-3 pr-3 whitespace-nowrap"><p class="font-semibold">${formatDateTimeDisplay(r.orderDate)}</p><p class="num text-[11px] subtle-txt">${escapeHtml(r.orderId)}</p></td>
-            <td class="py-3 px-2 max-w-xs"><p class="font-medium line-clamp-1">${escapeHtml(r.productName)}</p><p class="text-[11px] muted">${escapeHtml(r.shopName)} • ${escapeHtml(r.rateStr || '-')}</p></td>
-            <td class="py-3 px-2 whitespace-nowrap"><span class="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badge}">${escapeHtml(r.statusRaw)}</span></td>
-            <td class="py-3 px-2 text-right num font-bold">${formatNum(r.units)}</td>
-            <td class="py-3 px-2 text-right num muted whitespace-nowrap">${formatIDR(r.gmv)}</td>
+          <tr class="hover:bg-[var(--accent-soft)] transition-colors">
+            <td class="py-3 pr-3 whitespace-nowrap"><p class="font-medium">${formatDateTimeDisplay(r.orderDate)}</p><p class="num text-[11px] subtle-txt">${escapeHtml(r.orderId)}</p></td>
+            <td class="py-3 px-2 max-w-xs"><p class="font-medium line-clamp-1">${escapeHtml(r.productName)}</p><p class="text-[11px] subtle-txt">${escapeHtml(r.shopName)} • ${escapeHtml(r.rateStr || '-')}</p></td>
+            <td class="py-3 px-2 whitespace-nowrap"><span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium border ${meta.badge}">${escapeHtml(r.statusRaw)}</span></td>
+            <td class="py-3 px-2 text-right num font-medium">${formatNum(r.units)}</td>
+            <td class="py-3 px-2 text-right num idr-nowrap muted">${formatIDR(r.gmv)}</td>
             <td class="py-3 px-2 text-right whitespace-nowrap">${commCellHtml}</td>
-            <td class="py-3 pl-2 text-right"><button type="button" data-row-num="${r.rowNum}" class="order-detail-btn h-8 px-3 rounded-lg text-xs font-semibold subtle hover:opacity-80">Detail</button></td>
+            <td class="py-3 pl-2 text-right"><button type="button" data-row-num="${r.rowNum}" class="order-detail-btn h-7 px-2.5 rounded-md text-[11px] font-medium subtle btn-glass">Detail</button></td>
           </tr>
         `;
       })
       .join('') || `<tr><td colspan="7" class="py-8 text-center muted">Tidak ada pesanan yang cocok.</td></tr>`;
+
+  // Mobile vertical card-rows so status pills render completely untruncated
+  const orderMob = document.getElementById('orderMobileList');
+  if (orderMob) {
+    orderMob.innerHTML =
+      pageItems
+        .map((r) => {
+          const meta = STATUS_META[r.statusKey] || STATUS_META.UNKNOWN;
+          let commLabel = '';
+          let commVal = '';
+          let commCls = 'subtle-txt';
+          if (r.statusKey === 'PAID') {
+            commVal = formatIDR(r.finalEarned);
+            commLabel = 'Cair';
+            commCls = 'text-[var(--sem-paid)]';
+          } else if (r.statusKey === 'PROCESSING' || r.statusKey === 'UNPAID') {
+            commVal = formatIDR(r.estComm);
+            commLabel = 'Estimasi';
+            commCls = r.statusKey === 'PROCESSING' ? 'text-[var(--sem-proc)]' : 'text-[var(--sem-unpaid)]';
+          } else {
+            commVal = formatIDR(0);
+            commLabel = r.statusKey === 'FROZEN' ? 'Ditahan' : r.statusKey === 'UNKNOWN' ? 'Lainnya' : 'Hangus';
+          }
+          return `
+            <div class="py-3.5 first:pt-1 last:pb-1 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold leading-snug line-clamp-2">${escapeHtml(r.productName)}</p>
+                  <p class="text-[11px] subtle-txt mt-0.5 truncate">${escapeHtml(r.shopName)} • <span class="num">${formatDateTimeDisplay(r.orderDate)}</span></p>
+                </div>
+                <button type="button" data-row-num="${r.rowNum}" class="order-detail-btn shrink-0 h-7 px-2.5 rounded-md text-[11px] font-medium subtle btn-glass">Detail</button>
+              </div>
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium border whitespace-normal ${meta.badge}">${escapeHtml(r.statusRaw)}</span>
+                <span class="num text-[10px] subtle-txt">#${escapeHtml(r.orderId)}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                <div class="min-w-0">
+                  <span class="block text-[10px] subtle-txt">Unit</span>
+                  <span class="num font-medium">${formatNum(r.units)}</span>
+                </div>
+                <div class="min-w-0">
+                  <span class="block text-[10px] subtle-txt">GMV</span>
+                  <span class="num idr-nowrap font-medium">${formatIDR(r.gmv)}</span>
+                </div>
+                <div class="min-w-0 text-right">
+                  <span class="block text-[10px] subtle-txt">${commLabel}</span>
+                  <span class="num idr-nowrap font-semibold ${commCls}">${commVal}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('') || `<p class="py-6 text-center text-xs muted">Tidak ada pesanan yang cocok.</p>`;
+  }
 }
 
 export function renderDashboard() {
@@ -467,6 +818,10 @@ export function renderDashboard() {
   renderProductsAndShops(data);
   renderBusinessInsights(data, pop);
   renderOrdersTab(data);
+  requestAnimationFrame(() => {
+    syncAllSlidingIndicators();
+    initScrollReveals();
+  });
 }
 
 export function syncFilterInputs() {
@@ -603,7 +958,7 @@ export function activateReport(headers, matrix, fileName, colMapOverride = null,
       const b = document.getElementById(id);
       if (b) {
         b.classList.remove('hidden');
-        b.classList.add('hidden', 'md:inline-flex');
+        b.classList.add('flex');
       }
     });
     const mas = document.getElementById('mobileActionStrip');
@@ -616,13 +971,20 @@ export function activateReport(headers, matrix, fileName, colMapOverride = null,
       state.filters.dateFrom && state.filters.dateTo
         ? `${formatDateDisplay(parseDateValue(state.filters.dateFrom))} – ${formatDateDisplay(parseDateValue(state.filters.dateTo))}`
         : 'Tanggal tidak terdeteksi';
-    document.getElementById('headerSubtitle').textContent = `${fileName} • ${period}`;
+    setHeaderSubtitleText(`${fileName} • ${period}`);
+    setUploadCtaTone(true);
     document.getElementById('headerStatusBadge').textContent = `${formatNum(records.length)} baris • ${formatNum(quality.uniqueOrderCount)} pesanan`;
     document.getElementById('dropReplaceNote').textContent = 'Mengunggah file baru akan menggantikan laporan aktif (tidak digabung otomatis).';
 
     if (state.activeTab === 'radar') switchTab('overview');
     resetAiSessionState();
     applyFiltersAndRender();
+    requestAnimationFrame(() => {
+      syncSidebarIndicator(state.activeTab);
+      syncMobileDockIndicator(state.activeTab);
+      syncAllSlidingIndicators();
+      triggerStaggerIn(document.getElementById(`tab-${state.activeTab}`));
+    });
     showToast(`Berhasil memproses ${formatNum(records.length)} baris dari ${fileName}`, 'success');
   };
 
@@ -644,7 +1006,7 @@ export function executeFullReset() {
     const b = document.getElementById(id);
     if (b) {
       b.classList.add('hidden');
-      b.classList.remove('md:inline-flex', 'inline-flex');
+      b.classList.remove('flex', 'md:inline-flex', 'inline-flex');
     }
   });
   const mas = document.getElementById('mobileActionStrip');
@@ -652,13 +1014,16 @@ export function executeFullReset() {
     mas.classList.add('hidden');
     mas.classList.remove('block', 'md:hidden');
   }
-  document.getElementById('headerSubtitle').textContent = 'Belum ada laporan aktif';
+  setHeaderSubtitleText('Belum ada laporan aktif');
+  setUploadCtaTone(false);
   document.getElementById('headerStatusBadge').textContent = 'Mode Kosong • Siap Upload';
   document.getElementById('dropReplaceNote').textContent = 'Mendukung .xlsx, .xls, dan .csv — diproses 100% lokal di perangkat Anda.';
   const ps = document.getElementById('productSearch');
   if (ps) ps.value = '';
   const os = document.getElementById('orderSearch');
   if (os) os.value = '';
+  document.getElementById('btnClearProductSearch')?.classList.remove('is-visible');
+  document.getElementById('btnClearOrderSearch')?.classList.remove('is-visible');
 
   switchTab('overview');
   toggleModal('resetModal', false);
@@ -690,6 +1055,7 @@ export function bindEvents() {
     dragCnt++;
     ov?.classList.remove('hidden');
     ov?.classList.add('flex');
+    ez?.classList.add('is-dragover');
   });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('dragleave', (e) => {
@@ -699,6 +1065,7 @@ export function bindEvents() {
       dragCnt = 0;
       ov?.classList.add('hidden');
       ov?.classList.remove('flex');
+      ez?.classList.remove('is-dragover');
     }
   });
   window.addEventListener('drop', (e) => {
@@ -706,6 +1073,7 @@ export function bindEvents() {
     dragCnt = 0;
     ov?.classList.add('hidden');
     ov?.classList.remove('flex');
+    ez?.classList.remove('is-dragover');
     if (e.dataTransfer?.files?.[0]) handleFileUpload(e.dataTransfer.files[0], onParsed);
   });
 
@@ -727,6 +1095,8 @@ export function bindEvents() {
   }
 
   document.querySelectorAll('.desk-tab, .mob-tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  requestAnimationFrame(() => lockMobileIndicator(state.activeTab));
+  window.addEventListener('resize', () => lockMobileIndicator(state.activeTab));
   document.getElementById('btnEmptyGoRadar')?.addEventListener('click', () => switchTab('radar'));
   document.getElementById('btnJumpToInsights')?.addEventListener('click', () => switchTab('insights'));
 
@@ -858,9 +1228,10 @@ export function bindEvents() {
       document.querySelectorAll('.gran-btn').forEach((x) => {
         x.className =
           x.dataset.gran === state.trendGranularity
-            ? 'gran-btn px-2.5 py-1 rounded-lg font-semibold bg-[var(--bg-surface)]'
-            : 'gran-btn px-2.5 py-1 rounded-lg font-medium muted';
+            ? 'gran-btn is-seg-active px-2.5 py-1 rounded-md font-medium'
+            : 'gran-btn px-2.5 py-1 rounded-md font-medium muted';
       });
+      syncAllSlidingIndicators();
       renderTrendChart(state.filteredRecords);
     })
   );
@@ -870,9 +1241,10 @@ export function bindEvents() {
       document.querySelectorAll('.time-btn').forEach((x) => {
         x.className =
           x.dataset.timemode === state.timePatternMode
-            ? 'time-btn px-3 py-1 rounded-lg font-semibold bg-[var(--bg-surface)]'
-            : 'time-btn px-3 py-1 rounded-lg font-medium muted';
+            ? 'time-btn is-seg-active px-2.5 py-1 rounded-md font-medium'
+            : 'time-btn px-2.5 py-1 rounded-md font-medium muted';
       });
+      syncAllSlidingIndicators();
       renderTimePatternChart(state.filteredRecords);
     })
   );
@@ -880,15 +1252,37 @@ export function bindEvents() {
     state.productChartMetric = e.target.value;
     renderProductsAndShops(state.filteredRecords);
   });
-  document.getElementById('productSearch')?.addEventListener('input', (e) => {
+
+  const prodSearchEl = document.getElementById('productSearch');
+  const clearProdBtn = document.getElementById('btnClearProductSearch');
+  prodSearchEl?.addEventListener('input', (e) => {
     state.productSearch = e.target.value;
+    clearProdBtn?.classList.toggle('is-visible', Boolean(e.target.value));
     renderProductsAndShops(state.filteredRecords);
   });
-  document.getElementById('orderSearch')?.addEventListener('input', (e) => {
+  clearProdBtn?.addEventListener('click', () => {
+    if (prodSearchEl) prodSearchEl.value = '';
+    state.productSearch = '';
+    clearProdBtn.classList.remove('is-visible');
+    renderProductsAndShops(state.filteredRecords);
+  });
+
+  const orderSearchEl = document.getElementById('orderSearch');
+  const clearOrderBtn = document.getElementById('btnClearOrderSearch');
+  orderSearchEl?.addEventListener('input', (e) => {
     state.orderSearch = e.target.value;
+    clearOrderBtn?.classList.toggle('is-visible', Boolean(e.target.value));
     state.orderPage = 1;
     renderOrdersTab(state.filteredRecords);
   });
+  clearOrderBtn?.addEventListener('click', () => {
+    if (orderSearchEl) orderSearchEl.value = '';
+    state.orderSearch = '';
+    clearOrderBtn.classList.remove('is-visible');
+    state.orderPage = 1;
+    renderOrdersTab(state.filteredRecords);
+  });
+
   document.getElementById('orderSort')?.addEventListener('change', (e) => {
     state.orderSort = e.target.value;
     state.orderPage = 1;
@@ -914,14 +1308,15 @@ export function bindEvents() {
       document.querySelectorAll('.radar-filter-btn').forEach((b) => {
         const act = b.dataset.radarFilter === state.radarFilter;
         b.className = act
-          ? 'radar-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#111214] dark:bg-white text-white dark:text-[#111214] transition'
-          : 'radar-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold subtle muted transition';
+          ? 'radar-filter-btn is-seg-active flex-1 sm:flex-initial h-8 px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-medium btn-primary whitespace-nowrap'
+          : 'radar-filter-btn flex-1 sm:flex-initial h-8 px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-medium subtle muted whitespace-nowrap';
       });
       renderRadarCampaigns();
     })
   );
 
-  document.getElementById('orderTableBody')?.addEventListener('click', (e) => {
+  // Drilldown handlers for both desktop tables & mobile vertical card lists
+  const openOrderDetail = (e) => {
     const btn = e.target.closest('.order-detail-btn');
     if (!btn) return;
     const rec = state.records.find((r) => r.rowNum === parseInt(btn.dataset.rowNum, 10));
@@ -931,13 +1326,15 @@ export function bindEvents() {
     document.getElementById('modalBody').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${Object.entries(rec.raw)
       .map(
         ([k, v]) =>
-          `<div class="p-3 rounded-xl subtle"><p class="text-[10px] font-bold uppercase subtle-txt">${escapeHtml(k)}</p><p class="font-semibold mt-0.5 break-words">${escapeHtml(v)}</p></div>`
+          `<div class="p-3 rounded-lg subtle"><p class="text-[10px] font-medium uppercase subtle-txt">${escapeHtml(k)}</p><p class="font-medium mt-0.5 break-words">${escapeHtml(v)}</p></div>`
       )
       .join('')}</div>`;
     toggleModal('detailModal', true);
-  });
+  };
+  document.getElementById('orderTableBody')?.addEventListener('click', openOrderDetail);
+  document.getElementById('orderMobileList')?.addEventListener('click', openOrderDetail);
 
-  document.getElementById('productTableBody')?.addEventListener('click', (e) => {
+  const openProductDetail = (e) => {
     const row = e.target.closest('.prod-row');
     if (!row) return;
     const matches = state.filteredRecords.filter((r) => (r.productId || r.productName) === row.dataset.prodKey);
@@ -949,21 +1346,26 @@ export function bindEvents() {
       .map((r) => {
         const amt = r.statusKey === 'PAID' ? r.finalEarned : isPotentialStatus(r.statusKey) ? r.estComm : 0;
         const lbl = r.statusKey === 'PAID' ? 'Cair' : isPotentialStatus(r.statusKey) ? 'Estimasi' : 'Batal/Ditahan';
-        return `<div class="p-3 rounded-xl subtle flex items-center justify-between gap-2"><div class="min-w-0"><p class="font-semibold">${formatDateTimeDisplay(r.orderDate)} • <span class="num">${escapeHtml(r.orderId)}</span></p><p class="text-[11px] muted">${escapeHtml(r.statusRaw)} • ${formatNum(r.units)} unit</p></div><div class="text-right shrink-0"><p class="num font-bold ${r.statusKey === 'PAID' ? 'text-emerald-700 dark:text-emerald-400' : isPotentialStatus(r.statusKey) ? 'text-sky-700 dark:text-sky-400' : 'subtle-txt'}">${formatIDR(amt)}</p><p class="text-[10px] muted">${lbl}</p></div></div>`;
+        const cCls = r.statusKey === 'PAID' ? 'text-[var(--sem-paid)]' : isPotentialStatus(r.statusKey) ? 'text-[var(--sem-proc)]' : 'subtle-txt';
+        return `<div class="p-3 rounded-lg subtle flex items-center justify-between gap-2"><div class="min-w-0"><p class="font-medium">${formatDateTimeDisplay(r.orderDate)} • <span class="num">${escapeHtml(r.orderId)}</span></p><p class="text-[11px] muted">${escapeHtml(r.statusRaw)} • ${formatNum(r.units)} unit</p></div><div class="text-right shrink-0"><p class="num idr-nowrap font-semibold ${cCls}">${formatIDR(amt)}</p><p class="text-[10px] subtle-txt">${lbl}</p></div></div>`;
       })
       .join('');
     toggleModal('detailModal', true);
-  });
+  };
+  document.getElementById('productTableBody')?.addEventListener('click', openProductDetail);
+  document.getElementById('productMobileList')?.addEventListener('click', openProductDetail);
 
-  document.getElementById('shopTableBody')?.addEventListener('click', (e) => {
+  const handleShopJump = (e) => {
     const btn = e.target.closest('.shop-jump-btn');
     if (!btn) return;
     state.filters.shop = btn.dataset.shopJump;
     applyFiltersAndRender();
     showToast(`Difilter ke toko: ${btn.dataset.shopJump}`, 'info');
-  });
+  };
+  document.getElementById('shopTableBody')?.addEventListener('click', handleShopJump);
+  document.getElementById('shopMobileList')?.addEventListener('click', handleShopJump);
 
-  document.getElementById('contentTableBody')?.addEventListener('click', (e) => {
+  const openCidDetail = (e) => {
     const row = e.target.closest('.cid-row');
     if (!row) return;
     const cid = row.dataset.cidDetail;
@@ -975,11 +1377,13 @@ export function bindEvents() {
     document.getElementById('modalBody').innerHTML = prods
       .map(
         (p) =>
-          `<div class="p-3 rounded-xl subtle flex items-center justify-between gap-3"><div class="min-w-0"><p class="font-semibold line-clamp-2">${escapeHtml(p.name)}</p><p class="text-[11px] muted">${escapeHtml(p.shop)} • ${formatNum(p.units)} unit</p></div><p class="num font-bold text-emerald-700 dark:text-emerald-400 shrink-0">${formatIDR(p.validComm)}</p></div>`
+          `<div class="p-3 rounded-lg subtle flex items-center justify-between gap-3"><div class="min-w-0"><p class="font-medium line-clamp-2">${escapeHtml(p.name)}</p><p class="text-[11px] muted">${escapeHtml(p.shop)} • ${formatNum(p.units)} unit</p></div><p class="num idr-nowrap font-semibold text-[var(--sem-paid)] shrink-0">${formatIDR(p.validComm)}</p></div>`
       )
       .join('');
     toggleModal('detailModal', true);
-  });
+  };
+  document.getElementById('contentTableBody')?.addEventListener('click', openCidDetail);
+  document.getElementById('contentMobileList')?.addEventListener('click', openCidDetail);
 
   document.getElementById('recommendationsList')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.rec-evidence-btn');

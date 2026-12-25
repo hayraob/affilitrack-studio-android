@@ -137,19 +137,19 @@ export function renderBusinessInsights(data, pop) {
   const execGrid = document.getElementById('execSummaryGrid');
   if (execGrid) {
     execGrid.innerHTML = `
-      <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10"><p class="text-[10px] uppercase tracking-wider text-white/50 font-semibold">Performa Keseluruhan</p><p class="mt-1 leading-relaxed">Total GMV <strong>${formatIDR(totalGmv)}</strong> dari <strong>${formatNum(totalUnits)} unit</strong> (${formatNum(uniqueOrders)} pesanan), komisi cair <strong>${formatIDR(paidTotal)}</strong> dan pending <strong>${formatIDR(pendingTotal)}</strong>.</p></div>
-      <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10"><p class="text-[10px] uppercase tracking-wider text-white/50 font-semibold">Hal yang Berjalan Baik</p><p class="mt-1 leading-relaxed">${topByComm ? `<strong>${escapeHtml(topByComm.name.slice(0, 40))}…</strong> memimpin komisi (${formatIDR(topByComm.validComm)})` : 'Penjualan berjalan stabil'}${topByUnits ? ` dan <strong>${escapeHtml(topByUnits.name.slice(0, 35))}…</strong> memimpin volume (${formatNum(topByUnits.units)} unit).` : '.'}</p></div>
-      <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10"><p class="text-[10px] uppercase tracking-wider text-white/50 font-semibold">Perlu Perhatian</p><p class="mt-1 leading-relaxed">Tingkat batal/ditahan tercatat <strong>${cancelRate.toFixed(1)}%</strong> (${formatIDR(lostTotal)})${concPct >= 45 ? ` dan <strong>${concPct.toFixed(1)}%</strong> komisi bertumpu pada 1 konten.` : '.'}</p></div>
-      <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10"><p class="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Prioritas Strategis Utama</p><p class="mt-1 leading-relaxed">${recs[0] ? escapeHtml(recs[0].action) : 'Pertahankan ritme konten pada produk unggulan Anda.'}</p></div>
+      <div class="py-1.5"><p class="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">Performa Keseluruhan</p><p class="mt-1 leading-relaxed">Total GMV <strong class="idr-nowrap text-white">${formatIDR(totalGmv)}</strong> dari <strong class="text-white">${formatNum(totalUnits)} unit</strong> (${formatNum(uniqueOrders)} pesanan), komisi cair <strong class="idr-nowrap text-white">${formatIDR(paidTotal)}</strong> dan pending <strong class="idr-nowrap text-white">${formatIDR(pendingTotal)}</strong>.</p></div>
+      <div class="py-1.5"><p class="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">Berjalan Baik</p><p class="mt-1 leading-relaxed">${topByComm ? `<strong class="text-white">${escapeHtml(topByComm.name.slice(0, 40))}…</strong> memimpin komisi (<span class="idr-nowrap">${formatIDR(topByComm.validComm)}</span>)` : 'Penjualan berjalan stabil'}${topByUnits ? ` dan <strong class="text-white">${escapeHtml(topByUnits.name.slice(0, 35))}…</strong> memimpin volume (${formatNum(topByUnits.units)} unit).` : '.'}</p></div>
+      <div class="py-1.5"><p class="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">Perlu Perhatian</p><p class="mt-1 leading-relaxed">Tingkat batal/ditahan tercatat <strong class="text-white">${cancelRate.toFixed(1)}%</strong> (<span class="idr-nowrap">${formatIDR(lostTotal)}</span>)${concPct >= 45 ? ` dan <strong class="text-white">${concPct.toFixed(1)}%</strong> komisi bertumpu pada 1 konten.` : '.'}</p></div>
+      <div class="py-1.5"><p class="text-[10px] uppercase tracking-wider text-emerald-400 font-medium">Prioritas Strategis Utama</p><p class="mt-1 leading-relaxed text-zinc-200">${recs[0] ? escapeHtml(recs[0].action) : 'Pertahankan ritme konten pada produk unggulan Anda.'}</p></div>
     `;
   }
 
   const pCls = (p) =>
     p === 'Tinggi'
-      ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+      ? 'pill-lost'
       : p === 'Sedang'
-        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
+        ? 'pill-unpaid'
+        : 'pill-paid';
 
   const recList = document.getElementById('recommendationsList');
   if (recList) {
@@ -157,42 +157,46 @@ export function renderBusinessInsights(data, pop) {
       recs
         .map(
           (r, i) => `
-          <div class="card rounded-2xl p-5 flex flex-col justify-between">
+          <div class="card card-lift rounded-xl p-4 flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between gap-2 mb-2">
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${pCls(r.priority)}">Prioritas ${r.priority}</span>
-                <span class="text-[10px] font-semibold muted">Kepercayaan: ${r.confidence}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${pCls(r.priority)}">Prioritas ${r.priority}</span>
+                <span class="text-[10px] font-medium subtle-txt">Kepercayaan: ${r.confidence}</span>
               </div>
-              <h4 class="text-sm font-bold leading-snug">${escapeHtml(r.title)}</h4>
+              <h4 class="text-sm font-semibold leading-snug">${escapeHtml(r.title)}</h4>
               <p class="text-xs muted mt-1.5 leading-relaxed">${escapeHtml(r.detected)}</p>
-              <p class="text-xs mt-2.5 leading-relaxed"><strong>Aksi:</strong> ${escapeHtml(r.action)}</p>
+              <p class="text-xs mt-2 leading-relaxed"><strong class="font-medium">Aksi:</strong> <span class="muted">${escapeHtml(r.action)}</span></p>
             </div>
-            <div class="mt-4 pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between text-xs">
-              <span class="text-[11px] muted">Mesin Lokal</span>
-              <button type="button" data-rec-idx="${i}" class="rec-evidence-btn font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">Lihat Bukti →</button>
+            <div class="mt-3.5 pt-2.5 border-t border-[var(--border-hairline)] flex items-center justify-between text-xs">
+              <span class="text-[10px] subtle-txt">Mesin Lokal</span>
+              <button type="button" data-rec-idx="${i}" class="rec-evidence-btn action-link font-medium text-[var(--text-ink)] hover:underline">Lihat Bukti <span class="action-arrow">→</span></button>
             </div>
           </div>
         `
         )
-        .join('') || `<div class="col-span-2 card rounded-2xl p-5 text-xs muted">Belum ada rekomendasi khusus.</div>`;
+        .join('') || `<div class="col-span-2 card rounded-xl p-4 text-xs muted">Belum ada rekomendasi khusus.</div>`;
   }
 
   const oppsList = document.getElementById('contentOppsList');
   if (oppsList) {
+    oppsList.className = 'divide-y md:divide-y-0 md:divide-x divide-[var(--border-hairline)] grid grid-cols-1 md:grid-cols-3';
     oppsList.innerHTML =
       topContents
         .slice(0, 3)
         .map(
           (c, idx) => `
-          <div class="p-4 rounded-2xl subtle flex flex-col justify-between">
+          <div class="py-3.5 first:pt-0 last:pb-0 md:py-0 md:px-4 md:first:pl-0 md:last:pr-0 flex flex-col justify-between">
             <div>
-              <div class="flex items-center justify-between gap-2"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Peringkat #${idx + 1}</span><span class="text-[11px] muted">${escapeHtml(c.type)} • ${c.days.size}H</span></div>
-              <p class="num text-xs font-bold mt-2 truncate">ID: ${escapeHtml(c.id)}</p>
-              <p class="text-[10px] muted mt-0.5 truncate">Upload: ${escapeHtml(resolveContentUploadDate(c.id).label)}</p>
-              <p class="num text-lg font-extrabold text-emerald-700 dark:text-emerald-400 mt-1">${formatIDR(c.validComm)}</p>
-              <p class="text-[11px] muted">${formatNum(c.units)} unit • GMV ${formatCompactIDR(c.gmv)}</p>
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral">#${idx + 1}</span>
+                <span class="text-[10px] subtle-txt">${escapeHtml(c.type)} • ${c.days.size}H</span>
+              </div>
+              <p class="num text-xs font-medium mt-2 truncate">ID: ${escapeHtml(c.id)}</p>
+              <p class="text-[10px] subtle-txt mt-0.5 truncate">Upload: ${escapeHtml(resolveContentUploadDate(c.id).label)}</p>
+              <p class="num idr-nowrap text-base font-bold mt-1.5">${formatIDR(c.validComm)}</p>
+              <p class="text-[11px] muted">${formatNum(c.units)} unit • GMV <span class="idr-nowrap">${formatCompactIDR(c.gmv)}</span></p>
             </div>
-            <p class="text-[11px] muted mt-3 pt-2.5 border-t border-[var(--border-hairline)]">Buat variasi konten dengan format serupa; evaluasi iklan secara hati-hati bila ada budget.</p>
+            <p class="text-[10px] subtle-txt mt-2.5 leading-relaxed">Buat variasi konten dengan format serupa; evaluasi iklan secara hati-hati.</p>
           </div>
         `
         )
@@ -221,7 +225,7 @@ export function renderBusinessInsights(data, pop) {
     ]
       .map(
         (a) =>
-          `<div class="p-3.5 rounded-2xl subtle flex items-start gap-3"><span class="px-2.5 py-1 rounded-lg bg-[#111214] dark:bg-white text-white dark:text-[#111214] text-[10px] font-bold uppercase shrink-0">${a.h}</span><p class="text-xs leading-relaxed">${escapeHtml(a.t)}</p></div>`
+          `<div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3"><span class="self-start px-2.5 py-0.5 rounded-full pill-neutral text-[10px] font-medium uppercase tracking-wide shrink-0 whitespace-nowrap">${a.h}</span><p class="text-xs muted leading-relaxed">${escapeHtml(a.t)}</p></div>`
       )
       .join('');
   }
@@ -241,17 +245,17 @@ export function renderBusinessInsights(data, pop) {
   const fNote = document.getElementById('forecastMethodNote');
   if (fBox && fNote) {
     if (sDays.length < 7) {
-      fBox.innerHTML = `<div class="p-4 rounded-2xl subtle text-xs muted">Histori hanya ${sDays.length} hari. Minimal 7 hari diperlukan untuk proyeksi yang wajar.</div>`;
+      fBox.innerHTML = `<p class="py-3 border-t border-[var(--border-hairline)] text-xs muted">Histori hanya ${sDays.length} hari. Minimal 7 hari diperlukan untuk proyeksi yang wajar.</p>`;
       fNote.textContent = 'Proyeksi tidak ditampilkan karena histori belum memadai.';
     } else {
       const n = sDays.length;
       const avg = (fn) => sDays.reduce((s, k) => s + fn(dailyMap.get(k)), 0) / n;
       fBox.innerHTML = `
-        <div class="grid grid-cols-2 gap-2.5 text-xs">
-          <div class="p-3 rounded-xl subtle"><p class="muted text-[10px] uppercase">Est. Komisi 7H</p><p class="num text-base font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">${formatIDR(avg((d) => d.comm) * 7)}</p></div>
-          <div class="p-3 rounded-xl subtle"><p class="muted text-[10px] uppercase">Est. GMV 7H</p><p class="num text-base font-bold mt-0.5">${formatCompactIDR(avg((d) => d.gmv) * 7)}</p></div>
-          <div class="p-3 rounded-xl subtle"><p class="muted text-[10px] uppercase">Est. Unit 7H</p><p class="num text-base font-bold mt-0.5">${formatNum(avg((d) => d.units) * 7)} unit</p></div>
-          <div class="p-3 rounded-xl subtle"><p class="muted text-[10px] uppercase">Est. Pesanan 7H</p><p class="num text-base font-bold mt-0.5">${formatNum(avg((d) => d.orders.size) * 7)}</p></div>
+        <div class="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] text-xs">
+          <div class="py-2.5 flex items-center justify-between gap-2"><span class="subtle-txt">Est. Komisi 7H</span><span class="num idr-nowrap text-sm font-bold">${formatIDR(avg((d) => d.comm) * 7)}</span></div>
+          <div class="py-2.5 flex items-center justify-between gap-2"><span class="subtle-txt">Est. GMV 7H</span><span class="num idr-nowrap text-sm font-bold">${formatCompactIDR(avg((d) => d.gmv) * 7)}</span></div>
+          <div class="py-2.5 flex items-center justify-between gap-2"><span class="subtle-txt">Est. Unit 7H</span><span class="num text-sm font-bold whitespace-nowrap">${formatNum(avg((d) => d.units) * 7)} unit</span></div>
+          <div class="py-2.5 flex items-center justify-between gap-2"><span class="subtle-txt">Est. Pesanan 7H</span><span class="num text-sm font-bold whitespace-nowrap">${formatNum(avg((d) => d.orders.size) * 7)}</span></div>
         </div>`;
       fNote.textContent = `Metode: rata-rata harian historis (${n} hari aktif) × 7 hari. Ini adalah estimasi, bukan jaminan.`;
     }
