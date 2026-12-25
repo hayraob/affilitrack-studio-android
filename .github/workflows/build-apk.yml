@@ -10,6 +10,8 @@ on:
       - "vite.config.js"
       - "capacitor.config.json"
       - "src/**"
+      - "public/**"
+      - "scripts/**"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -51,11 +53,20 @@ jobs:
           fi
           npm run build
 
-      - name: Sync Capacitor Android project
+      - name: Sync Capacitor Android project & replace launcher icons
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
+          node scripts/generate-icons.mjs --android
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            test -f "android/app/src/main/res/mipmap-${d}/ic_launcher.png"
+            test -f "android/app/src/main/res/mipmap-${d}/ic_launcher_round.png"
+            test -f "android/app/src/main/res/mipmap-${d}/ic_launcher_foreground.png"
+          done
+          test -f "android/app/src/main/res/values/ic_launcher_background.xml"
+          test -f "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+          test -f "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"
           npx cap sync android
 
       - name: Build debug APK

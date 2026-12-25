@@ -2,6 +2,262 @@ import { state } from './state.js';
 import { escapeHtml, formatCompactIDR, formatIDR, formatNum, resolveContentUploadDate } from './utils.js';
 import { aggregateProducts, getPotentialCommission, isLostStatus, isPotentialStatus } from './finance.js';
 
+const MONTHS_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function toWibDayInfo(tsMs) {
+  if (!Number.isFinite(tsMs)) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(tsMs));
+    const y = Number(parts.find((p) => p.type === 'year')?.value);
+    const m = Number(parts.find((p) => p.type === 'month')?.value);
+    const d = Number(parts.find((p) => p.type === 'day')?.value);
+    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+    return {
+      dayIndex: Math.floor(Date.UTC(y, m - 1, d) / 86400000),
+      label: `${d} ${MONTHS_SHORT_ID[m - 1]} ${y}`,
+      iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    };
+  } catch (_) {
+    const wib = new Date(tsMs + 7 * 3600000);
+    const y = wib.getUTCFullYear();
+    const m = wib.getUTCMonth();
+    const d = wib.getUTCDate();
+    return {
+      dayIndex: Math.floor(Date.UTC(y, m, d) / 86400000),
+      label: `${d} ${MONTHS_SHORT_ID[m]} ${y}`,
+      iso: `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    };
+  }
+}
+
+function getOrderDayInfo(record) {
+  if (record?.orderDate instanceof Date && !isNaN(record.orderDate.getTime())) {
+    return toWibDayInfo(record.orderDate.getTime());
+  }
+  if (record?.orderDateIso && /^\d{4}-\d{2}-\d{2}$/.test(record.orderDateIso)) {
+    const [y, m, d] = record.orderDateIso.split('-').map(Number);
+    return {
+      dayIndex: Math.floor(Date.UTC(y, m - 1, d) / 86400000),
+      label: `${d} ${MONTHS_SHORT_ID[m - 1]} ${y}`,
+      iso: record.orderDateIso,
+    };
+  }
+  return null;
+}
+
+/**
+ * Purely client-side calculation for videos uploaded within 0–7 days prior to
+ * the latest order date (`maxOrderDate`) in the active filtered dataset that
+ * have generated >= 1 valid (non-INELIGIBLE / non-FROZEN / non-UNKNOWN) sale.
+ */
+export function computeRecentVideosWithin7Days(data) {
+  const rows = Array.isArray(data) ? data : [];
+  let maxOrderTs = -Infinity;
+  let maxOrderDay = null;
+  let hasAnyUploadDate = false;
+
+  for (const r of rows) {
+    const dInfo = getOrderDayInfo(r);
+    if (dInfo) {
+      const ts = r.orderDate instanceof Date && !isNaN(r.orderDate.getTime()) ? r.orderDate.getTime() : dInfo.dayIndex * 86400000;
+      if (!maxOrderDay || dInfo.dayIndex > maxOrderDay.dayIndex || (dInfo.dayIndex === maxOrderDay.dayIndex && ts > maxOrderTs)) {
+        maxOrderDay = dInfo;
+        maxOrderTs = ts;
+      }
+    }
+    const cid = String(r?.contentId || '').trim();
+    if (cid && cid !== '-' && cid !== '/') {
+      const up = r.uploadDateInfo?.valid ? r.uploadDateInfo : resolveContentUploadDate(cid);
+      if (up?.valid && Number.isFinite(up.timestampMs)) hasAnyUploadDate = true;
+    }
+  }
+
+  if (!maxOrderDay || !hasAnyUploadDate) {
+    return {
+      anchorLabel: maxOrderDay ? maxOrderDay.label : null,
+      hasAnyUploadDate,
+      hasAnchorDate: Boolean(maxOrderDay),
+      items: [],
+    };
+  }
+
+  const videoMap = new Map();
+  for (const r of rows) {
+    const cid = String(r?.contentId || '').trim();
+    if (!cid || cid === '-' || cid === '/') continue;
+
+    const up = r.uploadDateInfo?.valid ? r.uploadDateInfo : resolveContentUploadDate(cid);
+    if (!up?.valid || !Number.isFinite(up.timestampMs)) continue;
+
+    const upDay = toWibDayInfo(up.timestampMs);
+    if (!upDay) continue;
+
+    const ageDays = maxOrderDay.dayIndex - upDay.dayIndex;
+    if (ageDays < 0 || ageDays > 7) continue;
+
+    if (!videoMap.has(cid)) {
+      videoMap.set(cid, {
+        id: cid,
+        type: r.contentType && r.contentType !== 'Tidak Tercatat' ? r.contentType : 'Video',
+        uploadTimestampMs: up.timestampMs,
+        uploadDayIndex: upDay.dayIndex,
+        uploadDateLabel: upDay.label,
+        uploadSource: up.source || 'bigint',
+        ageDays,
+        validOrders: new Set(),
+        lostOrders: new Set(),
+        validUnits: 0,
+        validGmv: 0,
+        validComm: 0,
+        firstValidOrderDayIndex: Infinity,
+      });
+    }
+
+    const v = videoMap.get(cid);
+    if ((!v.type || v.type === 'Tidak Tercatat') && r.contentType && r.contentType !== 'Tidak Tercatat') {
+      v.type = r.contentType;
+    }
+    if (up.timestampMs < v.uploadTimestampMs) {
+      v.uploadTimestampMs = up.timestampMs;
+      v.uploadDayIndex = upDay.dayIndex;
+      v.uploadDateLabel = upDay.label;
+      v.ageDays = maxOrderDay.dayIndex - upDay.dayIndex;
+    }
+
+    if (isPotentialStatus(r.statusKey)) {
+      v.validOrders.add(r.orderId);
+      v.validUnits += Number(r.units) || 0;
+      v.validGmv += Number(r.gmv) || 0;
+      v.validComm += getPotentialCommission(r);
+      const ordDay = getOrderDayInfo(r);
+      if (ordDay && ordDay.dayIndex < v.firstValidOrderDayIndex) {
+        v.firstValidOrderDayIndex = ordDay.dayIndex;
+      }
+    } else if (isLostStatus(r.statusKey)) {
+      v.lostOrders.add(r.orderId);
+    }
+  }
+
+  const items = Array.from(videoMap.values())
+    .filter((v) => v.validOrders.size >= 1)
+    .map((v) => {
+      const diff = Number.isFinite(v.firstValidOrderDayIndex) ? Math.max(0, v.firstValidOrderDayIndex - v.uploadDayIndex) : 0;
+      const speedLabel = diff === 0 ? 'Hari sama' : `H+${diff}`;
+      const ageLabel = v.ageDays === 0 ? 'Hari ini' : `${v.ageDays} hari lalu`;
+      return {
+        id: v.id,
+        type: v.type || 'Video',
+        uploadTimestampMs: v.uploadTimestampMs,
+        uploadDateLabel: v.uploadDateLabel,
+        ageDays: v.ageDays,
+        ageLabel,
+        firstSaleDays: diff,
+        speedLabel,
+        validOrderCount: v.validOrders.size,
+        lostOrderCount: v.lostOrders.size,
+        validUnits: v.validUnits,
+        validGmv: v.validGmv,
+        validComm: v.validComm,
+      };
+    })
+    .sort((a, b) => b.uploadTimestampMs - a.uploadTimestampMs || b.validComm - a.validComm);
+
+  return {
+    anchorLabel: maxOrderDay.label,
+    hasAnyUploadDate: true,
+    hasAnchorDate: true,
+    items,
+  };
+}
+
+function renderRecentVideosSection(data) {
+  const result = computeRecentVideosWithin7Days(data);
+  const countPill = document.getElementById('recentVideosCountPill');
+  const anchorNote = document.getElementById('recentVideosAnchorNote');
+  const listEl = document.getElementById('recentVideosList');
+  const overviewChip = document.getElementById('overviewRecentVideosChip');
+  const overviewChipText = document.getElementById('overviewRecentVideosText');
+
+  if (countPill) {
+    countPill.textContent = `${formatNum(result.items.length)} video`;
+  }
+  if (anchorNote) {
+    anchorNote.textContent = result.hasAnchorDate
+      ? `Upload ≤ 7 hari dari ${result.anchorLabel}`
+      : 'Menunggu tanggal pesanan valid';
+  }
+  if (overviewChip && overviewChipText) {
+    if (result.items.length > 0) {
+      overviewChip.classList.remove('hidden');
+      overviewChip.classList.add('inline-flex');
+      overviewChipText.textContent = `${formatNum(result.items.length)} video baru ≤ 7 hari`;
+    } else {
+      overviewChip.classList.add('hidden');
+      overviewChip.classList.remove('inline-flex');
+    }
+  }
+  if (!listEl) return;
+
+  if (!result.hasAnchorDate) {
+    listEl.innerHTML = `<p class="py-4 text-xs muted">Tanggal pesanan valid tidak ditemukan pada filter aktif.</p>`;
+    return;
+  }
+  if (!result.hasAnyUploadDate) {
+    listEl.innerHTML = `<p class="py-4 text-xs muted">Kolom tanggal upload konten atau ID Video TikTok yang dapat didekode tidak tersedia dalam laporan ini.</p>`;
+    return;
+  }
+  if (!result.items.length) {
+    listEl.innerHTML = `<p class="py-4 text-xs muted">Belum ada video yang diunggah ≤ 7 hari dari <span class="font-medium text-[var(--text-ink)]">${escapeHtml(result.anchorLabel)}</span> dengan penjualan valid pada filter aktif.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = result.items
+    .map((v) => {
+      const speedCls = v.firstSaleDays === 0 ? 'pill-paid' : v.firstSaleDays <= 2 ? 'pill-proc' : 'pill-neutral';
+      const lostBadge =
+        v.lostOrderCount > 0
+          ? `<span class="subtle-txt">•</span><span class="text-[var(--sem-lost)] whitespace-nowrap">${formatNum(v.lostOrderCount)} batal</span>`
+          : '';
+      return `
+        <div class="py-3.5 first:pt-1 last:pb-1 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="num selectable text-xs font-semibold tracking-tight truncate">${escapeHtml(v.id)}</span>
+              <button type="button" data-copy-text="${escapeHtml(v.id)}" data-copy-label="ID Video" aria-label="Salin ID Video ${escapeHtml(v.id)}" title="Salin ID Video"
+                class="copy-id-btn w-6 h-6 rounded-md subtle btn-glass inline-flex items-center justify-center muted hover:text-[var(--text-ink)] shrink-0">
+                <svg class="w-3 h-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
+              </button>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral whitespace-nowrap shrink-0">${escapeHtml(v.type)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap shrink-0 ${speedCls}">Terjual ${escapeHtml(v.speedLabel)}</span>
+          </div>
+          <p class="text-[11px] subtle-txt">
+            Upload <span class="text-[var(--text-secondary)] font-medium">${escapeHtml(v.uploadDateLabel)}</span> • ${escapeHtml(v.ageLabel)}
+          </p>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] muted">
+            <span class="num whitespace-nowrap"><strong class="text-[var(--text-ink)] font-semibold">${formatNum(v.validOrderCount)}</strong> pesanan</span>
+            <span class="subtle-txt">•</span>
+            <span class="num whitespace-nowrap"><strong class="text-[var(--text-ink)] font-semibold">${formatNum(v.validUnits)}</strong> unit</span>
+            <span class="subtle-txt">•</span>
+            <span class="num idr-nowrap whitespace-nowrap">GMV <strong class="text-[var(--text-ink)] font-semibold">${formatIDR(v.validGmv)}</strong></span>
+            <span class="subtle-txt">•</span>
+            <span class="num idr-nowrap whitespace-nowrap">Komisi <strong class="text-[var(--sem-paid)] font-semibold">${formatIDR(v.validComm)}</strong></span>
+            ${lostBadge}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
 export function renderBusinessInsights(data, pop) {
   const prods = aggregateProducts(data);
   const totalUnits = data.reduce((s, r) => s + r.units, 0);
@@ -191,7 +447,7 @@ export function renderBusinessInsights(data, pop) {
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral">#${idx + 1}</span>
                 <span class="text-[10px] subtle-txt">${escapeHtml(c.type)} • ${c.days.size}H</span>
               </div>
-              <p class="num text-xs font-medium mt-2 truncate">ID: ${escapeHtml(c.id)}</p>
+              <p class="num selectable text-xs font-medium mt-2 truncate">ID: ${escapeHtml(c.id)}</p>
               <p class="text-[10px] subtle-txt mt-0.5 truncate">Upload: ${escapeHtml(resolveContentUploadDate(c.id).label)}</p>
               <p class="num idr-nowrap text-base font-bold mt-1.5">${formatIDR(c.validComm)}</p>
               <p class="text-[11px] muted">${formatNum(c.units)} unit • GMV <span class="idr-nowrap">${formatCompactIDR(c.gmv)}</span></p>
@@ -202,6 +458,8 @@ export function renderBusinessInsights(data, pop) {
         )
         .join('') || `<p class="text-xs muted col-span-3">Data ID Konten tidak tersedia.</p>`;
   }
+
+  renderRecentVideosSection(data);
 
   const actionPlan = document.getElementById('actionPlanList');
   if (actionPlan) {

@@ -7,6 +7,11 @@
   <meta name="description" content="Affiliate Analytics & Intelligence Studio untuk menganalisis komisi, GMV, tren penjualan, performa produk & konten, Radar Promo, serta AI Affiliate Advisor (Gemini BYOK)." />
   <meta property="og:title" content="AffiliTrack Studio — by Sailent.dt" />
   <meta property="og:description" content="Affiliate Analytics & Intelligence Studio dengan analitik lokal offline & AI Advisor (Gemini BYOK)." />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -68,10 +73,16 @@
   <aside aria-label="Navigasi Sidebar" class="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-[240px] z-40 desktop-sidebar">
     <!-- Brand -->
     <div class="h-14 px-5 flex items-center gap-2.5 border-b border-[var(--border-hairline)] shrink-0">
-      <div class="w-7 h-7 rounded-lg btn-primary flex items-center justify-center shrink-0">
-        <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+      <div class="w-7 h-7 rounded-lg brand-mark-box flex items-center justify-center shrink-0" aria-hidden="true">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 64 64" fill="currentColor">
+          <polygon points="13,50 22,50 32,23 27.8,14" />
+          <polygon points="27.8,14 32,14 32,23.4 29,18" />
+          <polygon points="42,50 51,50 36.2,14 32,23" />
+          <polygon points="32,14 36.2,14 35,18 32,23.4" />
+          <polygon points="25.4,39.2 36.45,33.4 38.75,39.6 23.1,45.4" />
+        </svg>
       </div>
-      <span class="brand-sig text-sm font-bold tracking-tight">AffiliTrack</span>
+      <span class="brand-sig text-sm font-semibold tracking-tight">AffiliTrack</span>
     </div>
 
     <!-- Primary Navigation -->
@@ -154,18 +165,22 @@
   <!-- SLIM TOP BAR (SOLID MATTE ON MOBILE + OFFSET ON DESKTOP)  -->
   <!-- ========================================================= -->
   <header class="sticky top-0 z-30 glass-header md:pl-[240px] safe-top">
-    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
-      <!-- Mobile Brand + Subtitle -->
+    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-[54px] md:h-14 flex items-center justify-between gap-3">
+      <!-- Mobile Brand Stack (clean ~54px bar, zero clutter) -->
       <div class="flex items-center gap-2.5 min-w-0 flex-1 md:hidden">
-        <div class="w-8 h-8 rounded-lg btn-primary flex items-center justify-center shrink-0">
-          <i data-lucide="activity" class="w-4 h-4"></i>
+        <div class="w-[30px] h-[30px] rounded-lg brand-mark-box flex items-center justify-center shrink-0" aria-hidden="true">
+          <svg class="w-[18px] h-[18px]" viewBox="0 0 64 64" fill="currentColor">
+            <polygon points="13,50 22,50 32,23 27.8,14" />
+            <polygon points="27.8,14 32,14 32,23.4 29,18" />
+            <polygon points="42,50 51,50 36.2,14 32,23" />
+            <polygon points="32,14 36.2,14 35,18 32,23.4" />
+            <polygon points="25.4,39.2 36.45,33.4 38.75,39.6 23.1,45.4" />
+          </svg>
         </div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-            <h1 class="text-sm font-bold tracking-tight leading-none">AffiliTrack</h1>
-            <span class="text-[10px] subtle-txt font-medium">by Sailent.dt</span>
-          </div>
-          <p id="headerSubtitle" class="text-[11px] muted truncate mt-0.5 leading-tight">Belum ada laporan aktif</p>
+        <div class="min-w-0 flex flex-col justify-center">
+          <h1 class="brand-sig text-[14px] font-semibold tracking-tight leading-none truncate">AffiliTrack</h1>
+          <span class="text-[10px] text-[#71717a] font-medium leading-none mt-1 truncate">by Sailent.dt</span>
+          <span id="headerSubtitle" class="sr-only">Belum ada laporan aktif</span>
         </div>
       </div>
 
@@ -181,12 +196,12 @@
         <span id="headerStatusBadge" class="hidden lg:inline-flex num text-[11px] subtle-txt whitespace-nowrap mr-1">Mode Kosong • Siap Upload</span>
 
         <button id="btnThemeToggle" type="button" aria-label="Ubah tema" title="Mode Gelap / Terang"
-          class="w-8 h-8 rounded-lg subtle btn-glass flex items-center justify-center shrink-0">
+          class="w-[34px] h-[34px] rounded-lg subtle btn-glass flex items-center justify-center shrink-0">
           <i id="themeIcon" data-lucide="sun" class="w-4 h-4 theme-swap"></i>
         </button>
 
         <button id="btnUploadTrigger" type="button"
-          class="hidden items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold btn-primary shrink-0">
+          class="hidden items-center gap-1.5 h-[34px] px-3 rounded-lg text-xs font-semibold btn-primary shrink-0">
           <i data-lucide="upload" class="w-3.5 h-3.5"></i>
           <span>Upload</span>
         </button>
@@ -358,7 +373,14 @@
             <div class="flex items-center gap-3 min-w-0">
               <i data-lucide="sparkles" class="w-4 h-4 shrink-0 muted"></i>
               <div class="min-w-0">
-                <p class="text-[10px] font-medium uppercase tracking-wider subtle-txt">Business Insights • Lokal</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-[10px] font-medium uppercase tracking-wider subtle-txt">Business Insights • Lokal</p>
+                  <button id="overviewRecentVideosChip" type="button"
+                    class="hidden items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium pill-paid whitespace-nowrap hover:opacity-85 transition">
+                    <span id="overviewRecentVideosText">0 video baru ≤ 7 hari</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
                 <p id="topInsightText" class="text-xs sm:text-[13px] font-medium truncate sm:whitespace-normal leading-snug mt-0.5">-</p>
               </div>
             </div>
@@ -515,7 +537,8 @@
                 </div>
               </div>
             </div>
-            <div class="relative w-full h-64 sm:h-72">
+            <div id="trendLegend" class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-3 text-[11px] muted min-h-[18px]"></div>
+            <div class="relative w-full h-64 sm:h-72 overflow-hidden">
               <canvas id="trendChart"></canvas>
             </div>
           </div>
@@ -874,6 +897,20 @@
               <p class="text-[11px] muted">Klik "Lihat Bukti" untuk memeriksa perhitungan pendukungnya</p>
             </div>
             <div id="recommendationsList" class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4"></div>
+          </div>
+
+          <!-- Recent Videos Generating Sales Within 7 Days -->
+          <div id="recentVideosCard" class="card rounded-xl p-4 sm:p-5 reveal-card scroll-mt-20">
+            <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-semibold">Video Terbaru Hasilkan Penjualan (≤ 7 Hari)</h3>
+                  <span id="recentVideosCountPill" class="num px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral whitespace-nowrap shrink-0">0 video</span>
+                </div>
+                <p id="recentVideosAnchorNote" class="text-[11px] muted mt-0.5">Menunggu laporan aktif</p>
+              </div>
+            </div>
+            <div id="recentVideosList" class="divide-y divide-[var(--border-hairline)]"></div>
           </div>
 
           <!-- Content Opportunities -->

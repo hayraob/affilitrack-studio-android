@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AffiliTrack Studio">
+  <rect width="64" height="64" rx="14" fill="#09090b" />
+  <polygon points="13,50 22,50 32,23 27.8,14" fill="#f4f4f5" />
+  <polygon points="27.8,14 32,14 32,23.4 29,18" fill="#f4f4f5" />
+  <polygon points="42,50 51,50 36.2,14 32,23" fill="#f4f4f5" />
+  <polygon points="32,14 36.2,14 35,18 32,23.4" fill="#f4f4f5" />
+  <polygon points="25.4,39.2 36.45,33.4 38.75,39.6 23.1,45.4" fill="#f4f4f5" />
+</svg>

@@ -90,6 +90,7 @@ html.dark {
   *, ::after, ::before {
     box-sizing: border-box;
     border-color: var(--border-hairline);
+    -webkit-tap-highlight-color: transparent;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -114,7 +115,52 @@ body {
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+/* Explicitly allow text selection ONLY where copying is useful */
+input,
+textarea,
+select,
+[contenteditable="true"],
+[contenteditable=""],
+.selectable,
+.ai-markdown-body,
+.ai-markdown-body *,
+#aiAuditResult,
+#aiAuditResult *,
+#aiAuditErrorText,
+#aiTestStatus,
+#aiChatMessages .chat-bubble-in p,
+#aiChatMessages .chat-bubble-in .ai-markdown-body,
+#aiChatMessages .chat-bubble-in .ai-markdown-body *,
+#detailModal #modalBody p,
+#detailModal #modalBody span.num {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Ensure copy buttons, icons, and modal chrome never get accidentally selected */
+button,
+[role="button"],
+header,
+aside,
+nav,
+footer,
+svg,
+canvas,
+.copy-id-btn,
+.mob-tab,
+.desk-tab {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* Safe-area bottom clearance on mobile so content never hides behind bottom nav */
@@ -149,10 +195,25 @@ body {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* Brand Signature */
+/* Brand Signature & Monochrome Geometric Mark */
 .brand-sig {
   font-family: "Plus Jakarta Sans", "Inter", sans-serif;
   letter-spacing: -0.02em;
+}
+.brand-mark-box {
+  background-color: #f4f4f5;
+  color: #09090b;
+  border: 1px solid rgba(9, 9, 11, 0.14);
+}
+html.dark .brand-mark-box {
+  background-color: #09090b;
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+@media (max-width: 767px) {
+  :root {
+    --header-h: 54px;
+  }
 }
 
 /* Tabular Numerals & Unbreakable Rupiah Values */

@@ -85,9 +85,36 @@ function setUploadCtaTone(hasData) {
   const btn = document.getElementById('btnUploadTrigger');
   if (!btn) return;
   btn.className = hasData
-    ? 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold btn-primary shrink-0'
-    : 'hidden items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold btn-primary shrink-0';
+    ? 'inline-flex items-center gap-1.5 h-[34px] px-3 rounded-lg text-xs font-semibold btn-primary shrink-0'
+    : 'hidden items-center gap-1.5 h-[34px] px-3 rounded-lg text-xs font-semibold btn-primary shrink-0';
 }
+
+function copyTextToClipboard(text, label = 'Teks') {
+  const value = String(text ?? '').trim();
+  if (!value || value === '-') return;
+  const done = () => showToast(`${label} disalin!`, 'success');
+  const fallbackCopy = () => {
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch (_) {}
+    ta.remove();
+    done();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(value).then(done).catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+
+const COPY_ICON_SVG = `<svg class="w-3 h-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>`;
 
 let uploadPillTimer = null;
 let dropzoneFlashTimer = null;
@@ -647,7 +674,12 @@ export function renderProductsAndShops(data) {
       .map(
         (c) => `
           <tr data-cid-detail="${escapeHtml(c.id)}" class="cid-row cursor-pointer hover:bg-[var(--accent-soft)] transition-colors">
-            <td class="py-2.5 pr-2 num font-medium whitespace-nowrap">${escapeHtml(c.id)}</td>
+            <td class="py-2.5 pr-2 num whitespace-nowrap">
+              <div class="inline-flex items-center gap-1.5">
+                <span class="selectable font-medium">${escapeHtml(c.id)}</span>
+                ${c.id && c.id !== '-' ? `<button type="button" data-copy-text="${escapeHtml(c.id)}" data-copy-label="ID Konten" aria-label="Salin ID Konten ${escapeHtml(c.id)}" title="Salin ID Konten" class="copy-id-btn w-5 h-5 rounded hover:bg-[var(--accent-soft)] inline-flex items-center justify-center subtle-txt hover:text-[var(--text-ink)] shrink-0">${COPY_ICON_SVG}</button>` : ''}
+              </div>
+            </td>
             <td class="py-2.5 px-2 whitespace-nowrap text-[11px] ${c.uploadInfo.valid ? 'muted' : 'subtle-txt italic'}">${escapeHtml(c.uploadInfo.label)}</td>
             <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral whitespace-nowrap">${escapeHtml(c.type)}</span></td>
             <td class="py-2.5 px-2 text-right num font-medium">${formatNum(c.units)}</td>
@@ -666,7 +698,10 @@ export function renderProductsAndShops(data) {
           (c) => `
             <div data-cid-detail="${escapeHtml(c.id)}" class="cid-row py-3 first:pt-1 last:pb-1 cursor-pointer active:opacity-75 space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="num text-xs font-semibold truncate">${escapeHtml(c.id)}</span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="num selectable text-xs font-semibold truncate">${escapeHtml(c.id)}</span>
+                  ${c.id && c.id !== '-' ? `<button type="button" data-copy-text="${escapeHtml(c.id)}" data-copy-label="ID Konten" aria-label="Salin ID Konten ${escapeHtml(c.id)}" title="Salin ID Konten" class="copy-id-btn w-6 h-6 rounded-md subtle btn-glass inline-flex items-center justify-center muted shrink-0">${COPY_ICON_SVG}</button>` : ''}
+                </div>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-medium pill-neutral shrink-0 whitespace-nowrap">${escapeHtml(c.type)}</span>
               </div>
               <p class="text-[10px] subtle-txt truncate">${escapeHtml(c.uploadInfo.label)}</p>
@@ -739,7 +774,7 @@ export function renderOrdersTab(data) {
 
         return `
           <tr class="hover:bg-[var(--accent-soft)] transition-colors">
-            <td class="py-3 pr-3 whitespace-nowrap"><p class="font-medium">${formatDateTimeDisplay(r.orderDate)}</p><p class="num text-[11px] subtle-txt">${escapeHtml(r.orderId)}</p></td>
+            <td class="py-3 pr-3 whitespace-nowrap"><p class="font-medium">${formatDateTimeDisplay(r.orderDate)}</p><div class="inline-flex items-center gap-1 mt-0.5"><p class="num selectable text-[11px] subtle-txt">${escapeHtml(r.orderId)}</p><button type="button" data-copy-text="${escapeHtml(r.orderId)}" data-copy-label="ID Pesanan" aria-label="Salin ID Pesanan ${escapeHtml(r.orderId)}" title="Salin ID Pesanan" class="copy-id-btn w-4 h-4 rounded hover:bg-[var(--accent-soft)] inline-flex items-center justify-center subtle-txt hover:text-[var(--text-ink)] shrink-0">${COPY_ICON_SVG}</button></div></td>
             <td class="py-3 px-2 max-w-xs"><p class="font-medium line-clamp-1">${escapeHtml(r.productName)}</p><p class="text-[11px] subtle-txt">${escapeHtml(r.shopName)} • ${escapeHtml(r.rateStr || '-')}</p></td>
             <td class="py-3 px-2 whitespace-nowrap"><span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium border ${meta.badge}">${escapeHtml(r.statusRaw)}</span></td>
             <td class="py-3 px-2 text-right num font-medium">${formatNum(r.units)}</td>
@@ -784,7 +819,10 @@ export function renderOrdersTab(data) {
               </div>
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium border whitespace-normal ${meta.badge}">${escapeHtml(r.statusRaw)}</span>
-                <span class="num text-[10px] subtle-txt">#${escapeHtml(r.orderId)}</span>
+                <div class="inline-flex items-center gap-1.5 min-w-0">
+                  <span class="num selectable text-[10px] subtle-txt">#${escapeHtml(r.orderId)}</span>
+                  <button type="button" data-copy-text="${escapeHtml(r.orderId)}" data-copy-label="ID Pesanan" aria-label="Salin ID Pesanan ${escapeHtml(r.orderId)}" title="Salin ID Pesanan" class="copy-id-btn w-5 h-5 rounded subtle inline-flex items-center justify-center muted shrink-0">${COPY_ICON_SVG}</button>
+                </div>
               </div>
               <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
                 <div class="min-w-0">
@@ -1099,6 +1137,20 @@ export function bindEvents() {
   window.addEventListener('resize', () => lockMobileIndicator(state.activeTab));
   document.getElementById('btnEmptyGoRadar')?.addEventListener('click', () => switchTab('radar'));
   document.getElementById('btnJumpToInsights')?.addEventListener('click', () => switchTab('insights'));
+  document.getElementById('overviewRecentVideosChip')?.addEventListener('click', () => {
+    switchTab('insights');
+    setTimeout(() => {
+      document.getElementById('recentVideosCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  });
+
+  // Delegated one-tap Copy button handler (ID Video, ID Konten, ID Pesanan)
+  document.addEventListener('click', (e) => {
+    const copyBtn = e.target.closest('[data-copy-text]');
+    if (!copyBtn) return;
+    e.stopPropagation();
+    copyTextToClipboard(copyBtn.dataset.copyText, copyBtn.dataset.copyLabel || 'Teks');
+  });
 
   document.getElementById('btnResetData')?.addEventListener('click', () => toggleModal('resetModal', true));
   document.getElementById('btnMobReset')?.addEventListener('click', () => toggleModal('resetModal', true));
@@ -1323,12 +1375,20 @@ export function bindEvents() {
     if (!rec) return;
     document.getElementById('modalTitle').textContent = `Pesanan #${rec.orderId}`;
     document.getElementById('modalSubtitle').textContent = `${rec.shopName} • ${formatDateTimeDisplay(rec.orderDate)} • ${rec.statusRaw}`;
-    document.getElementById('modalBody').innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${Object.entries(rec.raw)
-      .map(
-        ([k, v]) =>
-          `<div class="p-3 rounded-lg subtle"><p class="text-[10px] font-medium uppercase subtle-txt">${escapeHtml(k)}</p><p class="font-medium mt-0.5 break-words">${escapeHtml(v)}</p></div>`
-      )
-      .join('')}</div>`;
+    document.getElementById('modalBody').innerHTML =
+      `<div class="p-3 rounded-lg subtle flex items-center justify-between gap-2 mb-2.5">
+         <div class="min-w-0">
+           <p class="text-[10px] font-medium uppercase subtle-txt">ID Pesanan</p>
+           <p class="num selectable text-xs font-semibold truncate mt-0.5">${escapeHtml(rec.orderId)}</p>
+         </div>
+         <button type="button" data-copy-text="${escapeHtml(rec.orderId)}" data-copy-label="ID Pesanan" class="shrink-0 h-7 px-2.5 rounded-md btn-primary text-[11px] font-semibold inline-flex items-center gap-1">${COPY_ICON_SVG}<span>Salin</span></button>
+       </div>
+       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${Object.entries(rec.raw)
+         .map(
+           ([k, v]) =>
+             `<div class="p-3 rounded-lg subtle"><p class="text-[10px] font-medium uppercase subtle-txt">${escapeHtml(k)}</p><p class="selectable font-medium mt-0.5 break-words">${escapeHtml(v)}</p></div>`
+         )
+         .join('')}</div>`;
     toggleModal('detailModal', true);
   };
   document.getElementById('orderTableBody')?.addEventListener('click', openOrderDetail);
@@ -1366,6 +1426,7 @@ export function bindEvents() {
   document.getElementById('shopMobileList')?.addEventListener('click', handleShopJump);
 
   const openCidDetail = (e) => {
+    if (e.target.closest('[data-copy-text]')) return;
     const row = e.target.closest('.cid-row');
     if (!row) return;
     const cid = row.dataset.cidDetail;
@@ -1374,12 +1435,20 @@ export function bindEvents() {
     const upInfo = matches.find((m) => m.uploadDateInfo?.valid)?.uploadDateInfo || resolveContentUploadDate(cid);
     document.getElementById('modalTitle').textContent = `ID Konten: ${cid}`;
     document.getElementById('modalSubtitle').textContent = `Upload Date: ${upInfo.label} • ${matches.length} baris • ${prods.length} produk terkait`;
-    document.getElementById('modalBody').innerHTML = prods
-      .map(
-        (p) =>
-          `<div class="p-3 rounded-lg subtle flex items-center justify-between gap-3"><div class="min-w-0"><p class="font-medium line-clamp-2">${escapeHtml(p.name)}</p><p class="text-[11px] muted">${escapeHtml(p.shop)} • ${formatNum(p.units)} unit</p></div><p class="num idr-nowrap font-semibold text-[var(--sem-paid)] shrink-0">${formatIDR(p.validComm)}</p></div>`
-      )
-      .join('');
+    document.getElementById('modalBody').innerHTML =
+      `<div class="p-3 rounded-lg subtle flex items-center justify-between gap-2 mb-1">
+         <div class="min-w-0">
+           <p class="text-[10px] font-medium uppercase subtle-txt">ID Konten / Video</p>
+           <p class="num selectable text-xs font-semibold truncate mt-0.5">${escapeHtml(cid)}</p>
+         </div>
+         <button type="button" data-copy-text="${escapeHtml(cid)}" data-copy-label="ID Konten" class="shrink-0 h-7 px-2.5 rounded-md btn-primary text-[11px] font-semibold inline-flex items-center gap-1">${COPY_ICON_SVG}<span>Salin</span></button>
+       </div>` +
+      prods
+        .map(
+          (p) =>
+            `<div class="p-3 rounded-lg subtle flex items-center justify-between gap-3"><div class="min-w-0"><p class="selectable font-medium line-clamp-2">${escapeHtml(p.name)}</p><p class="selectable text-[11px] muted">${escapeHtml(p.shop)} • ${formatNum(p.units)} unit</p></div><p class="num idr-nowrap font-semibold text-[var(--sem-paid)] shrink-0">${formatIDR(p.validComm)}</p></div>`
+        )
+        .join('');
     toggleModal('detailModal', true);
   };
   document.getElementById('contentTableBody')?.addEventListener('click', openCidDetail);
@@ -1428,24 +1497,7 @@ export function bindEvents() {
   });
 
   document.getElementById('btnCopyDiscord')?.addEventListener('click', () => {
-    const text = 'Hayframe';
-    const done = () => showToast('Username Discord "Hayframe" disalin!', 'success');
-    const fallbackCopy = () => {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-      } catch (_) {}
-      ta.remove();
-      done();
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(fallbackCopy);
-    } else {
-      fallbackCopy();
-    }
+    copyTextToClipboard('Hayframe', 'Username Discord "Hayframe"');
   });
 
   document.getElementById('btnCloseModal')?.addEventListener('click', () => toggleModal('detailModal', false));

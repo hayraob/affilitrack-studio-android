@@ -1,0 +1,29 @@
+{
+  "name": "AffiliTrack Studio",
+  "short_name": "AffiliTrack",
+  "description": "Affiliate Analytics & Intelligence Studio untuk menganalisis komisi, GMV, tren penjualan, performa produk & konten, Radar Promo, serta AI Affiliate Advisor.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
