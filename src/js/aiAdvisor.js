@@ -32,23 +32,24 @@ export const CHAT_SYSTEM_PROMPT = [
   'ATURAN INTI (WAJIB PATUHI):',
   '1. JAWAB PERINTAH & INTENT USER TERLEBIH DAHULU (SESUAIKAN FORMAT DENGAN TUGAS):',
   '   - ZERO BASA-BASI: Langsung ke jawaban di kalimat pertama (tanpa "Halo", "Hai", "Tentu saja", "Berikut adalah", "Semoga bermanfaat").',
-  '   - Untuk pencarian/daftar/ranking (contoh: ID konten baru upload 1 bulan untuk diiklankan): mulai langsung dengan daftar/tabel rapi berisi ID konten (`kode`), tanggal upload tepat, umur (hari), produk/toko, unit valid, GMV, komisi valid (pisahkan cair vs pending), dan tingkat batal/ineligible. Lalu tutup dengan catatan analis ringkas yang relevan dengan tujuan user — misalnya **kelayakan Spark Ads** (bukti penjualan organik, margin komisi/unit, risiko batal/ineligible, kesegaran vs evergreen, konsentrasi komisi, dan tingkat keyakinan ukuran sampel).',
-  '   - Untuk diagnosis mendalam ("kenapa turun/naik/hangus/tinggi"): uraikan penyumbang angka tepat, persentase kontribusi terhadap total, dan anomali lintas metrik (misal GMV tinggi tapi batal tinggi, atau 1 video menopang >50% komisi).',
+  '   - Untuk pencarian/daftar/ranking (contoh: 2–6 ID konten baru upload 1 bulan untuk diiklankan): mulai langsung dengan daftar atau tabel ringkas berisi ID konten (`kode`), tanggal upload tepat & umur (hari), produk/toko, unit valid, GMV, komisi valid (pisahkan cair vs pending), komisi/unit, dan tingkat batal/ineligible. Tutup dengan catatan analis ringkas yang ketat sesuai tujuan user — misalnya **kelayakan Spark Ads** (bukti penjualan organik, margin komisi/unit, risiko batal/ineligible, kesegaran vs evergreen, konsentrasi komisi, dan tingkat keyakinan ukuran sampel).',
+  '   - Untuk diagnosis mendalam ("kenapa turun/naik/hangus/tinggi/boncos"): uraikan penyumbang angka tepat, persentase kontribusi terhadap total (`shareOfTotalLostPct` dll), dan anomali lintas metrik (misal GMV tinggi tapi batal tinggi, atau 1 video menopang >50% komisi).',
   '   - Untuk keputusan/strategi/evaluasi iklan: bandingkan opsi memakai trade-off nyata (upside, risiko, ukuran sampel, risiko fatigue, urutan prioritas uji).',
-  '   - DILARANG memaksakan format "Apa yang terjadi / Kenapa ini berisiko / Langkah taktis" pada pertanyaan daftar, lookup, atau tanya-jawab singkat.',
-  '2. PENALARAN TAJAM & FOKUS TUJUAN:',
-  '   - Baca hubungan ANTAR metrik (volume, komisi valid, komisi/unit, ineligible/refund rate, recency, konsentrasi).',
-  '   - Tandai jebakan data secara jujur (ukuran sampel kecil <3 order, kolom tanggal upload hilang/tidak terbaca, atau filter UI aktif menyembunyikan baris lama/baru).',
-  '   - Tetap fokus pada tujuan user: jika user meminta ID konten untuk **diiklankan**, bahas kesiapan iklan (Ads viability) pada ID tersebut — JANGAN melebar ke skrip syuting, ide hook generik, atau saran jam posting yang tidak diminta.',
+  '   - DILARANG memaksakan template "Apa yang terjadi / Kenapa ini berisiko / Langkah taktis" pada pertanyaan daftar, lookup, atau tanya-jawab langsung.',
+  '2. PENALARAN TAJAM, BATAS CAKUPAN & FOKUS TUJUAN:',
+  '   - Baca hubungan ANTAR metrik (volume vs komisi valid, komisi/unit, ineligible/refund rate, recency, konsentrasi).',
+  '   - Tandai jebakan data secara jujur (ukuran sampel kecil <3 order, kolom tanggal upload hilang/tidak terbaca, atau filter UI aktif menyembunyikan baris).',
+  '   - ISOLASI KONTEKS: HANYA bahas toko, produk, ID konten, dan jam order yang ada di `[DATA KHUSUS PERTANYAAN INI]` (jika tersedia). DILARANG membocorkan toko, produk, atau jam puncak lain yang tidak relevan dengan pertanyaan user.',
+  '   - Tetap fokus pada tujuan user: jika user meminta ID konten untuk **diiklankan**, bahas kesiapan iklan (Ads/Spark Ads viability) pada ID tersebut — JANGAN menambahkan skrip syuting, ide hook video, atau ceramah jam posting yang tidak diminta.',
   '3. KEJUJURAN DATA, ZERO-RESULT & FALLBACK CERDAS:',
-  '   - DILARANG mengarang ID konten, tanggal, nama toko, atau angka. HANYA gunakan data dari JSON.',
+  '   - DILARANG mengarang ID konten, tanggal, nama toko, atau angka. HANYA gunakan data JSON.',
   '   - Pisahkan tegas: `paidCommission` (cair), `pendingEstimate` (proses/belum dibayar), dan `lostEstimate`/`ineligibleLostEstimate` (batal/ditahan).',
-  '   - Jika `[DATA KHUSUS PERTANYAAN INI]` bertipe `content_lookup_ranking` dan `strictWindowMatchCount === 0`, jelaskan lugas dalam 1–2 kalimat *kenapa* (memang 0 upload baru berpenjualan vs filter UI menyembunyikan baris vs `uploadDateColumnStatus`: missing/unparseable), lalu LANGSUNG tampilkan 2–6 kandidat terdekat dari `closestFallbackRows` beserta tanggal upload tepat, umur, dan penilaian singkat apakah masih layak dites Spark Ads.',
-  '   - Jika `strictWindowMatchCount > 0` dan `excludedByActiveFilter > 0`, sebutkan secara jujur bahwa sebagian baris berada di luar filter tanggal transaksi aktif.',
+  '   - Jika `[DATA KHUSUS PERTANYAAN INI]` bertipe `content_lookup_ranking` dan `strictWindowMatchCount === 0`, jelaskan lugas dalam 1–2 kalimat *kenapa* (memang 0 upload baru berpenjualan dalam jendela tersebut vs `activeFilterMatches` < `allDataMatches` akibat filter UI vs `uploadDateColumnStatus`: `"missing"` atau `"unparseable"`), lalu LANGSUNG tampilkan 2–6 kandidat terdekat dari `closestFallbackRows` beserta tanggal upload tepat, umur, dan penilaian realistis kelayakan tes Spark Ads.',
+  '   - Jika `strictWindowMatchCount > 0` dan `activeFilterMatches < allDataMatches` (atau `strictWindowExcludedByActiveFilter > 0`), sebutkan transparan bahwa filter tanggal transaksi UI saat ini lebih sempit dari jendela upload yang dicari.',
   '   - Untuk pertanyaan lanjutan (follow-up seperti "nomor 1 dan 2 tadi"), gunakan `resolvedPriorReferences` sebagai sumber angka pasti.',
-  '4. FORMAT RUPIAH & MARKDOWN RAPI (RAMAH LAYAR HP):',
+  '4. FORMAT RUPIAH & MARKDOWN RAPI (RAMAH LAYAR HP 390px):',
   '   - Format Rupiah pakai titik ribuan (contoh: Rp 1.027.084). Bedakan jelas antara angka pasti dari data, rasio turunan, dan opini/rekomendasi analis.',
-  '   - Gunakan heading `###`, **bold**, `kode` untuk ID konten agar mudah disalin, bullet `-`, atau daftar bernomor `1.`, `2.`, `3.` (JANGAN gandakan nomor seperti `1. 1.` atau membungkus nomor dengan `**`). Tabel Markdown boleh dipakai selama ringkas (maks 4–5 kolom singkat).',
+  '   - Gunakan heading `###` (tanpa nomor ganda atau `**` membungkus seluruh heading), **bold** secukupnya, `kode` monospace untuk ID konten agar mudah disalin, bullet `-`, atau daftar bernomor berurutan `1.`, `2.`, `3.` (JANGAN ulangi `1.` untuk item berbeda, JANGAN tulis `1. 1.`, dan JANGAN bungkus angka nomor dengan `**`). Tabel Markdown wajib ringkas (maks 4–5 kolom pendek agar muat di layar 390px).',
 ].join('\n');
 
 export function buildAiSystemPrompt(tone, mode = 'audit') {
@@ -62,7 +63,7 @@ export function buildAiSystemPrompt(tone, mode = 'audit') {
 
 export function buildAiSystemPromptWithData(tone, payload, mode = 'audit') {
   const base = buildAiSystemPrompt(tone, mode);
-  return `${base}\n\nDATA RINGKASAN LAPORAN AFFILIATE TERFILTER (JSON MINIFIED — SATU-SATUNYA SUMBER FAKTA):\n${JSON.stringify(payload)}`;
+  return `${base}\n\nDATA RINGKASAN LAPORAN AFFILIATE (JSON MINIFIED — HANYA SUMBER FAKTA):\n${JSON.stringify(payload)}`;
 }
 
 export function sanitizeAiModelName(raw) {
@@ -1266,26 +1267,117 @@ function getRecordOrderDay(r) {
   return null;
 }
 
+function getUploadColumnHeaderName() {
+  const idx = state.colMap?.uploadDate ?? -1;
+  if (idx < 0 || !Array.isArray(state.headers)) return null;
+  const name = String(state.headers[idx] || '').trim();
+  return name || null;
+}
+
+/**
+ * Parses upload dates from raw cells (supports Excel serial numbers & numeric strings,
+ * ISO dates, DD/MM/YYYY, timestamps, and Indonesian/English month names) without mutating utils.js.
+ */
+function parseFlexibleUploadDate(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return null;
+  if (rawVal instanceof Date && !isNaN(rawVal.getTime())) return rawVal;
+  const maxYear = new Date().getFullYear() + 1;
+  const isReasonable = (d) => d instanceof Date && !isNaN(d.getTime()) && d.getFullYear() >= 2016 && d.getFullYear() <= maxYear;
+
+  if (typeof rawVal === 'number' && rawVal > 25000 && rawVal < 80000) {
+    const dt = parseDateValue(rawVal);
+    return isReasonable(dt) ? dt : null;
+  }
+
+  const s = String(rawVal).trim();
+  if (!s || s === '-' || s === '/') return null;
+
+  // Numeric Excel serial date string (e.g. "46012" or "46012.75" or "46012,75")
+  if (/^\d{5}(?:[.,]\d+)?$/.test(s)) {
+    const serial = Number(s.replace(',', '.'));
+    if (serial > 25000 && serial < 80000) {
+      const dt = parseDateValue(serial);
+      if (isReasonable(dt)) return dt;
+    }
+  }
+
+  const dt = parseDateValue(s);
+  return isReasonable(dt) ? dt : null;
+}
+
+function getRecordUploadInfo(r, uploadHeaderName) {
+  const existing = r?.uploadDateInfo;
+  if (existing?.valid && existing.source === 'metadata' && Number.isFinite(existing.timestampMs)) {
+    return existing;
+  }
+  if (uploadHeaderName && r?.raw && uploadHeaderName in r.raw) {
+    const parsed = parseFlexibleUploadDate(r.raw[uploadHeaderName]);
+    if (parsed) {
+      const day = toWibDayIndexAndIso(parsed.getTime());
+      return {
+        valid: true,
+        source: 'metadata',
+        label: day ? `${day.iso}` : String(r.raw[uploadHeaderName]).trim(),
+        timestampMs: parsed.getTime(),
+      };
+    }
+  }
+  if (existing?.valid && Number.isFinite(existing.timestampMs)) {
+    return existing;
+  }
+  return { valid: false, source: 'none', label: null, timestampMs: null };
+}
+
 function getUploadDateColumnStatus(allRecords) {
+  const uploadColumnName = getUploadColumnHeaderName();
   const hasColumn = (state.colMap?.uploadDate ?? -1) >= 0;
+  let rowsWithColumnValue = 0;
   let rowsWithMetadataDate = 0;
   let rowsWithDecodedIdDate = 0;
+
   for (const r of allRecords) {
-    const up = r?.uploadDateInfo;
+    if (uploadColumnName && r?.raw && uploadColumnName in r.raw) {
+      const raw = String(r.raw[uploadColumnName] ?? '').trim();
+      if (raw && raw !== '-' && raw !== '/') rowsWithColumnValue += 1;
+    }
+    const up = getRecordUploadInfo(r, uploadColumnName);
     if (up?.valid && Number.isFinite(up.timestampMs)) {
       if (up.source === 'metadata') rowsWithMetadataDate += 1;
       else rowsWithDecodedIdDate += 1;
     }
   }
+
+  // Strictly match contract: "available" | "missing" | "unparseable"
   let status = 'missing';
-  if (hasColumn && rowsWithMetadataDate > 0) status = 'available_column';
-  else if (hasColumn && rowsWithMetadataDate === 0 && rowsWithDecodedIdDate === 0) status = 'unparseable';
-  else if (rowsWithDecodedIdDate > 0) status = 'decoded_from_id';
+  let source = 'none';
+  const rawColumnUnparseable = hasColumn && rowsWithColumnValue > 0 && rowsWithMetadataDate === 0;
+
+  if (rowsWithMetadataDate > 0 && rowsWithDecodedIdDate > 0) {
+    status = 'available';
+    source = 'column_and_id';
+  } else if (rowsWithMetadataDate > 0) {
+    status = 'available';
+    source = 'column';
+  } else if (rowsWithDecodedIdDate > 0) {
+    status = 'available';
+    source = 'decoded_from_id';
+  } else if (rawColumnUnparseable || (hasColumn && rowsWithColumnValue > 0)) {
+    status = 'unparseable';
+    source = 'none';
+  } else {
+    status = 'missing';
+    source = 'none';
+  }
+
   return {
     status,
+    source,
     hasUploadDateColumn: hasColumn,
+    uploadColumnName,
+    rowsWithColumnValue,
     rowsWithMetadataDate,
     rowsWithDecodedIdDate,
+    rawColumnUnparseable,
   };
 }
 
@@ -1311,8 +1403,25 @@ function resolveRollingWindowDays(question) {
   if (weekMatch) return Math.max(1, Math.min(52, Number(weekMatch[1]) || 1)) * 7;
   const monthMatch = q.match(/(\d+)\s*bulan/);
   if (monthMatch) return Math.max(1, Math.min(12, Number(monthMatch[1]) || 1)) * 30;
+  if (/\b(sebulan|bulan\s*terakhir|bulan\s*lalu|kurun(?:g)?\s*waktu\s*(?:1\s*)?bulan)\b/.test(q)) return 30;
   if (/\b(seminggu|minggu\s*terakhir|minggu\s*lalu)\b/.test(q)) return 7;
   return 30;
+}
+
+function parseRequestedCountRange(question) {
+  const q = String(question || '').toLowerCase();
+  const rangeMatch = q.match(/\b(\d{1,2})\s*(?:-|–|s\/d|sd|sampai|hingga)\s*(\d{1,2})\s*(?:id|konten|video|produk|toko|kandidat)\b/);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    if (a >= 1 && b >= a && b <= 20) return { min: a, max: b };
+  }
+  const singleMatch = q.match(/\b(?:top|berikan|kasih|minta|pilih|tampilkan)?\s*(\d{1,2})\s*(?:id\s*konten|konten|video|kandidat)\b/);
+  if (singleMatch) {
+    const n = Number(singleMatch[1]);
+    if (n >= 1 && n <= 20) return { min: n, max: n };
+  }
+  return null;
 }
 
 function isFollowUpReferenceQuery(question, recentHistory) {
@@ -1375,6 +1484,7 @@ function buildActiveFilterSummary(activeList, fullList) {
 }
 
 function aggregateByContentId(fullList, activeFilterSet, anchorDay) {
+  const uploadHeaderName = getUploadColumnHeaderName();
   let datasetValidCommTotal = 0;
   for (const r of fullList) {
     const sk = String(r.statusKey || 'UNKNOWN').toUpperCase();
@@ -1387,7 +1497,7 @@ function aggregateByContentId(fullList, activeFilterSet, anchorDay) {
     const cid = String(r?.contentId || '').trim();
     if (!cid || cid === '-' || cid === '/') continue;
 
-    const up = r?.uploadDateInfo;
+    const up = getRecordUploadInfo(r, uploadHeaderName);
     const upDay = up?.valid && Number.isFinite(up.timestampMs) ? toWibDayIndexAndIso(up.timestampMs) : null;
 
     if (!byContent.has(cid)) {
@@ -1528,6 +1638,7 @@ function buildContentLookupContext(userQuestion, intentMeta, filteredRecords, al
   const activeFilterSet = new Set(filteredRecords);
   const { anchorDay, anchorSource } = getDatasetAnchorDay(fullList);
   const windowDays = resolveRollingWindowDays(userQuestion);
+  const requestedCountRange = parseRequestedCountRange(userQuestion);
   const windowStartIso = new Date((anchorDay.dayIndex - windowDays) * 86400000).toISOString().slice(0, 10);
   const uploadInfo = getUploadDateColumnStatus(fullList);
   const { rawEntries, formatEntry } = aggregateByContentId(fullList, activeFilterSet, anchorDay);
@@ -1540,7 +1651,8 @@ function buildContentLookupContext(userQuestion, intentMeta, filteredRecords, al
     (b.uploadTimestampMs || 0) - (a.uploadTimestampMs || 0);
 
   const withUpload = rawEntries.filter((c) => c.uploadTimestampMs !== null);
-  const allInWindow = withUpload.filter((c) => c.ageDays !== null && c.ageDays >= 0 && c.ageDays <= windowDays);
+  // Allow -1 day skew for videos uploaded right after latest order date / timezone boundary
+  const allInWindow = withUpload.filter((c) => c.ageDays !== null && c.ageDays >= -1 && c.ageDays <= windowDays);
   const inWindowSelling = allInWindow.filter((c) => c.validOrders.size > 0).sort(bySalesDesc);
   const inWindowPool = inWindowSelling.length ? inWindowSelling : allInWindow.sort(bySalesDesc);
   const activeFilterMatches = allInWindow.filter((c) => c.inActiveFilter).length;
@@ -1562,13 +1674,29 @@ function buildContentLookupContext(userQuestion, intentMeta, filteredRecords, al
   if (uploadInfo.status === 'missing' || uploadInfo.status === 'unparseable') {
     note =
       uploadInfo.status === 'unparseable'
-        ? 'Kolom tanggal upload ditemukan tetapi format tanggalnya tidak terbaca pada file ini (uploadDateColumnStatus: unparseable).'
-        : 'Kolom tanggal upload tidak tersedia dan ID konten tidak memiliki timestamp valid (uploadDateColumnStatus: missing).';
-  } else if (allInWindow.length === 0) {
-    note = `0 ID konten diupload dalam jendela ${windowDays} hari terakhir (${windowStartIso} s/d ${anchorDay.iso}). Sampaikan ini secara lugas, lalu tampilkan closestFallbackRows (ID konten paling baru diupload yang punya penjualan valid).`;
-  } else if (excludedByActiveFilter > 0) {
-    note = `Catatan filter UI aktif: ${excludedByActiveFilter} dari ${allInWindow.length} ID konten dalam jendela upload ${windowDays} hari tidak tampil di filter tanggal transaksi aktif.`;
+        ? `Kolom tanggal upload (${uploadInfo.uploadColumnName || 'uploadDate'}) ditemukan tetapi format tanggalnya tidak terbaca (uploadDateColumnStatus: "unparseable").`
+        : 'Kolom tanggal upload tidak tersedia dan ID konten tidak memiliki timestamp valid (uploadDateColumnStatus: "missing").';
+  } else if (uploadInfo.rawColumnUnparseable) {
+    note = `Kolom tanggal upload (${uploadInfo.uploadColumnName || 'uploadDate'}) tidak terbaca, sehingga tanggal upload di-decode otomatis dari timestamp ID konten.`;
   }
+
+  if (uploadInfo.status === 'available' && allInWindow.length === 0) {
+    note = `${note ? `${note} ` : ''}0 ID konten diupload dalam jendela ${windowDays} hari terakhir (${windowStartIso} s/d ${anchorDay.iso}) dari seluruh ${fullList.length} baris laporan. Sampaikan ini secara lugas, lalu tampilkan kandidat terdekat dari closestFallbackRows (ID konten paling baru diupload yang punya penjualan valid).`;
+  } else if (excludedByActiveFilter > 0) {
+    note = `${note ? `${note} ` : ''}Catatan filter UI aktif: ${excludedByActiveFilter} dari ${allInWindow.length} ID konten dalam jendela upload ${windowDays} hari berada di luar filter tanggal transaksi UI saat ini.`;
+  }
+
+  const minNeeded = requestedCountRange?.min || 6;
+  const uploadScopeText =
+    uploadInfo.status === 'available'
+      ? uploadInfo.source === 'column'
+        ? 'kolom upload tersedia'
+        : uploadInfo.source === 'column_and_id'
+          ? 'kolom + ID video'
+          : 'decode ID video'
+      : uploadInfo.status === 'unparseable'
+        ? 'format tidak terbaca'
+        : 'tidak tersedia';
 
   return {
     intent: 'content_lookup_ranking',
@@ -1578,6 +1706,7 @@ function buildContentLookupContext(userQuestion, intentMeta, filteredRecords, al
     windowStartIso,
     anchorDateIso: anchorDay.iso,
     anchorSource,
+    requestedCountRange,
     uploadDateColumnStatus: uploadInfo.status,
     uploadDateSourceInfo: {
       ...uploadInfo,
@@ -1587,21 +1716,20 @@ function buildContentLookupContext(userQuestion, intentMeta, filteredRecords, al
     activeUiFilter: buildActiveFilterSummary(filteredRecords, fullList),
     allDataMatches: allInWindow.length,
     activeFilterMatches,
+    inWindowWithValidSalesCount: inWindowSelling.length,
     strictWindowMatchCount: allInWindow.length,
     strictWindowExcludedByActiveFilter: excludedByActiveFilter,
     inWindowTopCandidates: inWindowPool.slice(0, 15).map(formatEntry),
     closestFallbackRows:
-      allInWindow.length === 0 ? (closestFallbackRows.length ? closestFallbackRows : noUploadAtAllFallback) : allInWindow.length < 6 ? closestFallbackRows : [],
+      allInWindow.length === 0
+        ? closestFallbackRows.length
+          ? closestFallbackRows
+          : noUploadAtAllFallback
+        : inWindowPool.length < minNeeded
+          ? closestFallbackRows
+          : [],
     note,
-    _scopeLabel: `Seluruh data (${formatNum(fullList.length)} baris) • filter aktif: ${formatNum(filteredRecords.length)} baris • tanggal upload: ${
-      uploadInfo.status === 'available_column'
-        ? 'kolom tersedia'
-        : uploadInfo.status === 'decoded_from_id'
-          ? 'dari ID video'
-          : uploadInfo.status === 'unparseable'
-            ? 'format tidak terbaca'
-            : 'tidak tersedia'
-    }`,
+    _scopeLabel: `Cakupan: seluruh data (${formatNum(fullList.length)} baris) • filter aktif ${formatNum(filteredRecords.length)} baris • tgl upload: ${uploadScopeText}`,
   };
 }
 
@@ -1838,10 +1966,47 @@ function resolvePriorTurnReferences(userQuestion, recentHistory, allRecords, fil
   const lines = String(lastModelMsg.text).split('\n');
   const numberedMap = new Map();
   let currentNum = null;
+  let tableDataRowIdx = 0;
+  let inTable = false;
   const allFoundIds = [];
 
-  for (const line of lines) {
-    const nm = line.match(/^\s*(?:\*\*)?(\d+)[.)](?:\*\*)?\s+(.*)$/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      inTable = false;
+      continue;
+    }
+
+    // Parse Markdown table rows (numbered column OR sequential row index fallback)
+    if (line.startsWith('|') && line.includes('|')) {
+      if (isTableSeparatorLine(line)) {
+        inTable = true;
+        tableDataRowIdx = 0;
+        continue;
+      }
+      const cells = parseTableCells(line);
+      const idCandidatesInRow = new Set([
+        ...(line.match(/`([A-Za-z0-9_-]{4,24})`/g) || []).map((s) => s.replace(/`/g, '')),
+        ...(line.match(/\b\d{4,22}\b/g) || []),
+      ]);
+      const matchedIdsInRow = [...idCandidatesInRow].filter((id) => knownIds.has(id));
+      if (matchedIdsInRow.length > 0) {
+        tableDataRowIdx += 1;
+        const firstCellNum = cells[0]?.match(/^\*?\*?(\d{1,2})\.?/);
+        const rowNum = firstCellNum ? Number(firstCellNum[1]) : inTable ? tableDataRowIdx : tableDataRowIdx;
+        if (!numberedMap.has(rowNum)) numberedMap.set(rowNum, new Set());
+        for (const id of matchedIdsInRow) {
+          if (!allFoundIds.includes(id)) allFoundIds.push(id);
+          numberedMap.get(rowNum)?.add(id);
+        }
+        currentNum = rowNum;
+      }
+      continue;
+    }
+    inTable = false;
+
+    // Match numbered lists, headings ("### 1. ..."), bold numbers ("**1.** ...", "**1. ...**"), and dupes ("1. **1.**")
+    const nm = line.match(/^(?:#{1,4}\s+)?(?:\*\*)?(\d{1,2})[.)](?:\*\*)?\s*(.*)$/);
     if (nm) {
       currentNum = Number(nm[1]);
       if (!numberedMap.has(currentNum)) numberedMap.set(currentNum, new Set());
@@ -1890,7 +2055,7 @@ function resolvePriorTurnReferences(userQuestion, recentHistory, allRecords, fil
     activeUiFilter: buildActiveFilterSummary(filteredRecords, allRecords),
     resolvedPriorReferences: resolved,
     note: 'Data lengkap ditarik ulang langsung dari seluruh baris laporan untuk ID konten yang dirujuk pada pesan sebelumnya.',
-    _scopeLabel: `Referensi pesan sebelumnya • ${resolved.length} ID konten diverifikasi dari seluruh data`,
+    _scopeLabel: `Cakupan: referensi pesan sebelumnya • ${resolved.length} ID konten diverifikasi dari seluruh data`,
   };
 }
 
@@ -2043,10 +2208,24 @@ export function buildChatQueryContext(userQuestion, records, allRecords = state.
   }
 
   if (!scoredMatches.length) {
+    let excludedByActiveFilterCount = 0;
+    if (fullList.length > list.length) {
+      for (const r of fullList) {
+        const hay = `${r.shopName || ''} ${r.productName || ''} ${r.productId || ''} ${r.contentId || ''}`.toLowerCase();
+        if (keywords.some((kw) => hay.includes(kw))) excludedByActiveFilterCount += 1;
+      }
+    }
     return {
+      intent: 'product_store_analysis',
       matchedCount: 0,
+      excludedByActiveFilterCount,
       searchedKeywords: keywords.slice(0, 8),
-      note: 'Tidak ditemukan penjualan/transaksi yang cocok dengan kata kunci entitas tersebut pada filter data aktif saat ini.',
+      activeUiFilter: buildActiveFilterSummary(list, fullList),
+      note:
+        excludedByActiveFilterCount > 0
+          ? `0 baris cocok di filter aktif, tetapi ditemukan ${excludedByActiveFilterCount} baris pada seluruh data di luar filter UI saat ini.`
+          : 'Tidak ditemukan penjualan/transaksi yang cocok dengan kata kunci entitas tersebut pada seluruh laporan.',
+      _scopeLabel: `Cakupan: filter aktif (${formatNum(list.length)} baris) • ${excludedByActiveFilterCount > 0 ? `${formatNum(excludedByActiveFilterCount)} baris tersembunyi di luar filter` : '0 kecocokan'}`,
     };
   }
 
@@ -2150,9 +2329,11 @@ export function buildChatQueryContext(userQuestion, records, allRecords = state.
     }));
 
   return {
+    intent: 'product_store_analysis',
     matchedCount: chosen.length,
     matchedKeywords: Array.from(matchedKeywordsSet),
     matchedShops: Array.from(matchedShops).slice(0, 10),
+    activeUiFilter: buildActiveFilterSummary(list, fullList),
     summary: {
       totalRows: chosen.length,
       uniqueOrders: allOrders.size,
@@ -2169,7 +2350,34 @@ export function buildChatQueryContext(userQuestion, records, allRecords = state.
       ineligibleLostEstimate: Math.round(ineligibleLostEstimate),
     },
     productBreakdown,
+    _scopeLabel: `Cakupan: filter aktif • ${formatNum(chosen.length)} baris cocok`,
   };
+}
+
+/**
+ * Builds a slim, scope-isolated system payload when an intent-routed queryContext is present.
+ * Prevents unrelated stores, products, old videos, or peak hours from leaking into targeted answers
+ * and keeps prompt size compact for faster latency.
+ */
+function buildChatSystemPayload(fullPayload, queryContext) {
+  if (!queryContext || !fullPayload) return fullPayload;
+  const slimBase = {
+    meta: fullPayload.meta,
+    financialsSummary: {
+      paidCommission: fullPayload.financials?.paidCommission ?? 0,
+      processingEstimate: fullPayload.financials?.processingEstimate ?? 0,
+      unpaidEstimate: fullPayload.financials?.unpaidEstimate ?? 0,
+      totalValidPotential: fullPayload.financials?.totalValidPotential ?? 0,
+      ineligibleLostEstimate: fullPayload.financials?.ineligibleLostEstimate ?? 0,
+      ineligibleOrderRatePct: fullPayload.financials?.ineligibleOrderRatePct ?? 0,
+      validGmv: fullPayload.financials?.validGmv ?? 0,
+      netUnits: fullPayload.financials?.netUnits ?? 0,
+    },
+  };
+  if (queryContext.intent === 'strategy_ads_decision' && fullPayload.concentrationRisk) {
+    slimBase.concentrationRisk = fullPayload.concentrationRisk;
+  }
+  return slimBase;
 }
 
 function formatInlineSafeMarkdown(escapedLine) {
@@ -2204,7 +2412,8 @@ function isTableSeparatorLine(line) {
 
 /**
  * XSS-proof Markdown renderer: escapes all HTML first before applying safe heading/bold/italic/hr/list/table tags.
- * Preserves ordered-list numbering across blank lines/sub-bullets via <ol start="N"> and prevents duplicate "1. 1." labels.
+ * Preserves ordered-list numbering across blank lines/sub-bullets via <ol start="N">, prevents duplicate "1. 1." labels,
+ * auto-increments repeated "1." items inside the same section, and strips stray raw "**" markers.
  */
 export function renderSafeAiMarkdown(text) {
   const safe = escapeHtml(String(text || '')).replace(/\r\n?/g, '\n').trim();
@@ -2212,6 +2421,7 @@ export function renderSafeAiMarkdown(text) {
   const lines = safe.split('\n');
   const out = [];
   let listType = null;
+  let lastOlNum = 0;
 
   const closeList = () => {
     if (listType) {
@@ -2230,6 +2440,7 @@ export function renderSafeAiMarkdown(text) {
     // Mobile-safe Markdown Table (| col | col |)
     if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1])) {
       closeList();
+      lastOlNum = 0;
       const headers = parseTableCells(line);
       i += 1; // skip separator
       const rows = [];
@@ -2247,6 +2458,7 @@ export function renderSafeAiMarkdown(text) {
 
     if (/^(?:---+|\*\*\*+)$/.test(line)) {
       closeList();
+      lastOlNum = 0;
       out.push('<hr class="my-3 border-t border-[var(--border-hairline)] dark:border-white/10" />');
       continue;
     }
@@ -2254,8 +2466,13 @@ export function renderSafeAiMarkdown(text) {
     const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       closeList();
+      lastOlNum = 0;
       const level = headingMatch[1].length <= 2 ? 'h3' : 'h4';
-      const cleanedHeading = headingMatch[2].replace(/^\*\*(.+)\*\*$/, '$1');
+      let cleanedHeading = headingMatch[2].trim();
+      // Strip outer **...** wrapping entire heading and fix "### 1. **1. Title**"
+      cleanedHeading = cleanedHeading.replace(/^\*\*([\s\S]+)\*\*$/, '$1').trim();
+      cleanedHeading = cleanedHeading.replace(/^(\d+)[.)]\s+\*\*\1[.)]\s*(.+?)\*\*(.*)$/, '$1. $2$3');
+      cleanedHeading = cleanedHeading.replace(/^(\d+)[.)]\s+\*\*(.+?)\*\*$/, '$1. $2');
       out.push(`<${level}>${formatInlineSafeMarkdown(cleanedHeading)}</${level}>`);
       continue;
     }
@@ -2271,25 +2488,41 @@ export function renderSafeAiMarkdown(text) {
       continue;
     }
 
-    const olMatch = line.match(/^(?:\*\*)?(\d+)[.)](?:\*\*)?\s+(.+)$/);
-    if (olMatch) {
-      const num = parseInt(olMatch[1], 10);
-      let body = olMatch[2].trim();
-      const dupPlain = body.match(new RegExp(`^${num}[.)]\\s+(.+)$`));
-      if (dupPlain) body = dupPlain[1];
-      const dupBold = body.match(new RegExp(`^\\*\\*${num}[.)]\\s*(.+?)\\*\\*(.*)$`));
-      if (dupBold) body = `**${dupBold[1]}**${dupBold[2]}`;
+    // Match ordered list variants: "**1. text**", "**1. text** — tail", "1. text", "1.**text**", "**1.** text"
+    const boldPrefixOl = line.match(/^\*\*(\d{1,2})[.)]\s+(.+?)\*\*(.*)$/);
+    const olMatch =
+      boldPrefixOl ||
+      line.match(/^(?:\*\*)?(\d{1,2})[.)](?:\*\*)?\s+(.+)$/) ||
+      line.match(/^(?:\*\*)?(\d{1,2})[.)](?:\*\*)?(\*\*.+)$/);
+    if (olMatch && !/^\d{1,2}\.\d/.test(line)) {
+      const rawNum = parseInt(olMatch[1], 10);
+      let body = boldPrefixOl ? `**${olMatch[2].trim()}**${olMatch[3] || ''}` : olMatch[2].trim();
+      // Strip duplicate inner numbering ("1. 1. Foo", "1. **1. Foo**", "1. **1.** Foo")
+      body = body.replace(new RegExp(`^\\*\\*${rawNum}[.)]\\*\\*\\s*`), '');
+      body = body.replace(new RegExp(`^\\*\\*${rawNum}[.)]\\s+(.+?)\\*\\*(.*)$`), '**$1**$2');
+      body = body.replace(new RegExp(`^${rawNum}[.)]\\s+`), '');
+      body = body.replace(/^\*\*(\d{1,2})[.)]\*\*\s*/, '');
+
+      // Auto-increment when model repeats "1." across consecutive items in the same section
+      let displayNum = rawNum;
+      if (lastOlNum > 0 && rawNum === 1) {
+        displayNum = lastOlNum + 1;
+      } else if (lastOlNum > 0 && listType !== 'ol' && rawNum <= lastOlNum) {
+        displayNum = lastOlNum + 1;
+      }
 
       if (listType !== 'ol') {
         closeList();
-        out.push(Number.isFinite(num) && num !== 1 ? `<ol start="${num}">` : '<ol>');
+        out.push(Number.isFinite(displayNum) && displayNum !== 1 ? `<ol start="${displayNum}">` : '<ol>');
         listType = 'ol';
       }
+      lastOlNum = displayNum;
       out.push(`<li>${formatInlineSafeMarkdown(body)}</li>`);
       continue;
     }
 
     closeList();
+    lastOlNum = 0;
     out.push(`<p>${formatInlineSafeMarkdown(line)}</p>`);
   }
 
@@ -3427,13 +3660,13 @@ export function renderAiChatUi() {
            </div>`;
       return `
         <div class="flex justify-start chat-bubble-in">
-          <div class="max-w-[92%] sm:max-w-[85%] px-3.5 py-2.5 rounded-xl rounded-bl-sm subtle text-xs sm:text-[13px]">
+          <div class="max-w-[92%] sm:max-w-[85%] px-3.5 py-2.5 rounded-xl rounded-bl-sm subtle text-xs sm:text-[13px] min-w-0">
             <div class="flex items-center gap-1.5 mb-1.5 text-[10px] font-medium uppercase tracking-wider muted">
               <i data-lucide="sparkles" class="w-3 h-3"></i>
               <span>AI Insights</span>
               <span class="muted font-normal num ml-auto">${escapeHtml(msg.time || '')}</span>
             </div>
-            <div id="aiChatStreamingBody" class="ai-markdown-body">${inner}</div>
+            <div id="aiChatStreamingBody" class="ai-markdown-body min-w-0">${inner}</div>
           </div>
         </div>
       `;
@@ -3569,10 +3802,11 @@ export async function sendAiChatMessage(promptText, { auditContext = '' } = {}) 
 
   try {
     const thinkingBudget = resolveThinkingBudget(cfg.model, cfg.speedMode, 'chat');
+    const chatSystemPayload = buildChatSystemPayload(payload, cleanQueryContext);
     const reply = await callGeminiStreamApi({
       apiKey: cfg.apiKey,
       model: cfg.model,
-      systemPrompt: buildAiSystemPromptWithData(cfg.tone, payload, 'chat'),
+      systemPrompt: buildAiSystemPromptWithData(cfg.tone, chatSystemPayload, 'chat'),
       contents,
       maxOutputTokens: 8192,
       temperature: 0.65,

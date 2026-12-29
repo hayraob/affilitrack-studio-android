@@ -1190,6 +1190,11 @@ html:not(.dark) .shimmer-track {
 }
 
 /* AI Markdown Styling */
+.ai-markdown-body {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
 .ai-markdown-body h3,
 .ai-markdown-body h4 {
   font-weight: 700;
