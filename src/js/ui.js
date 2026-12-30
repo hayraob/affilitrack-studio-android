@@ -29,6 +29,7 @@ import {
 import {
   aggregateProducts,
   computePeriodComparison,
+  computeSettlementAnalytics,
   getPotentialCommission,
   isLostStatus,
   isPotentialStatus,
@@ -548,6 +549,268 @@ export function renderFormulaAudit() {
   `;
 }
 
+let activeSettlementTab = 'daily';
+let showAllDisbursedDays = false;
+
+function formatSettlementOrderRow(o, rightBadgeText, amountCls = '') {
+  const skuNote = o.extraSkuCount > 0 ? ` • +${o.extraSkuCount} SKU` : '';
+  const ordDateStr = o.orderDate ? formatDateDisplay(o.orderDate) : '-';
+  return `
+    <div class="py-2.5 first:pt-1 last:pb-1 flex items-start justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="num selectable text-xs font-medium truncate">${escapeHtml(o.orderId)}</span>
+          <button type="button" data-copy-text="${escapeHtml(o.orderId)}" data-copy-label="ID Pesanan" aria-label="Salin ID Pesanan ${escapeHtml(o.orderId)}" title="Salin ID Pesanan" class="copy-id-btn w-5 h-5 rounded hover:bg-[var(--accent-soft)] inline-flex items-center justify-center subtle-txt hover:text-[var(--text-ink)] shrink-0">${COPY_ICON_SVG}</button>
+        </div>
+        <p class="text-[11px] subtle-txt mt-0.5 truncate">${escapeHtml(o.shopName)} • <span class="num">${ordDateStr}</span>${skuNote}</p>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="num idr-nowrap text-xs font-semibold ${amountCls}">${formatIDR(o.amount)}</p>
+        ${rightBadgeText ? `<p class="num text-[10px] subtle-txt mt-0.5 whitespace-nowrap">${escapeHtml(rightBadgeText)}</p>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function syncSettlementSubTabs() {
+  document.querySelectorAll('.settle-tab-btn').forEach((btn) => {
+    const active = btn.dataset.settleTab === activeSettlementTab;
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    btn.className = active
+      ? 'settle-tab-btn is-seg-active px-2.5 py-1 rounded-md font-semibold whitespace-nowrap'
+      : 'settle-tab-btn px-2.5 py-1 rounded-md font-medium whitespace-nowrap';
+  });
+  document.getElementById('settlePanelDaily')?.classList.toggle('hidden', activeSettlementTab !== 'daily');
+  document.getElementById('settlePanelToday')?.classList.toggle('hidden', activeSettlementTab !== 'today');
+  document.getElementById('settlePanelProjection')?.classList.toggle('hidden', activeSettlementTab !== 'projection');
+  requestAnimationFrame(syncAllSlidingIndicators);
+}
+
+export function renderSettlementSection(data) {
+  const card = document.getElementById('settlementCard');
+  if (!card) return;
+
+  const s = computeSettlementAnalytics(data);
+  const metaSub = document.getElementById('settlementMetaSub');
+  const reconBadge = document.getElementById('settlementReconBadge');
+  const staleNote = document.getElementById('settlementStaleNote');
+
+  if (metaSub) {
+    metaSub.textContent = s.usedOrderDateFallback
+      ? 'Fallback: tanggal pesanan (kolom Commission settlement date kosong)'
+      : 'Basis: Commission settlement date (unik per ID pesanan)';
+  }
+  if (reconBadge) {
+    reconBadge.textContent = s.reconciliation.reconciled
+      ? `Rekonsiliasi OK • ${formatNum(s.reconciliation.totalPaidOrders)} pesanan cair`
+      : `Selisih ${formatIDR(s.reconciliation.diff)}`;
+  }
+  if (staleNote) {
+    if (s.isStaleFile && s.maxReportIso) {
+      staleNote.classList.remove('hidden');
+      staleNote.textContent = `File terakhir tercatat ${formatDateDisplay(parseDateValue(s.maxReportIso))}. Hari ini (${formatDateDisplay(parseDateValue(s.todayIso))}) belum tercakup — nilai cair hari ini ditampilkan jujur Rp 0.`;
+    } else {
+      staleNote.classList.add('hidden');
+      staleNote.textContent = '';
+    }
+  }
+
+  // Summary strip — Rp 0 is strictly valid
+  const paidValEl = document.getElementById('settleTodayPaidVal');
+  const paidSubEl = document.getElementById('settleTodayPaidSub');
+  const projValEl = document.getElementById('settleTodayProjVal');
+  const projSubEl = document.getElementById('settleTodayProjSub');
+
+  if (paidValEl) paidValEl.textContent = formatIDR(s.todayDisbursed.amount);
+  if (paidSubEl) {
+    if (s.isStaleFile && s.maxReportIso) {
+      paidSubEl.textContent = `Data maks. ${formatDateDisplay(parseDateValue(s.maxReportIso))} • 0 pesanan hari ini`;
+    } else if (s.todayDisbursed.orderCount > 0) {
+      const lastTxt = s.todayDisbursed.lastSettleTime ? ` • Terakhir ${s.todayDisbursed.lastSettleTime}` : '';
+      paidSubEl.textContent = `${formatNum(s.todayDisbursed.orderCount)} pesanan • ${formatNum(s.todayDisbursed.units)} unit${lastTxt}`;
+    } else {
+      paidSubEl.textContent = `0 pesanan cair pada ${formatDateDisplay(parseDateValue(s.todayIso))}`;
+    }
+  }
+
+  if (projValEl) projValEl.textContent = formatIDR(s.projection.todayExactAmount);
+  if (projSubEl) {
+    const winTxt = `P25–P75: ${formatIDR(s.projection.todayWindowAmount)}`;
+    const avgTxt = s.trailing7dDays > 0 ? ` • Avg ${s.trailing7dDays}H: ${formatCompactIDR(s.trailing7dAvg)}/hr` : '';
+    projSubEl.textContent = `${winTxt}${avgTxt}`;
+  }
+
+  const lagSumEl = document.getElementById('settleLagSummary');
+  if (lagSumEl) {
+    const g = s.lagModel.global;
+    lagSumEl.textContent = g.hasEnoughData
+      ? `Lag median: ${g.medianDays} hr (P25–P75: ${g.p25Days}–${g.p75Days} hr)`
+      : 'Lag cair: data belum cukup';
+  }
+
+  // Sub-tab 1: Per Hari
+  const dailyListEl = document.getElementById('settleDailyList');
+  const toggleBtn = document.getElementById('btnToggleSettleAllDays');
+  const reconTextEl = document.getElementById('settleDailyReconText');
+  if (dailyListEl) {
+    if (!s.dailyDisbursed.length) {
+      dailyListEl.innerHTML = `<p class="py-5 text-center text-xs muted">Belum ada transaksi berstatus Sudah dibayar (PAID).</p>`;
+      toggleBtn?.classList.add('hidden');
+    } else {
+      const visible = showAllDisbursedDays ? s.dailyDisbursed : s.dailyDisbursed.slice(0, 7);
+      dailyListEl.innerHTML = visible
+        .map((d) => {
+          const ratio = s.maxDailyAmount > 0 ? Math.max(0.02, Math.min(1, d.amount / s.maxDailyAmount)) : 0;
+          const fbMark = d.fallbackRows > 0 ? ' • tgl pesanan' : '';
+          return `
+            <div class="py-2.5 first:pt-1 last:pb-1 space-y-1.5">
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="num text-xs font-medium whitespace-nowrap">${escapeHtml(d.label)}${d.isToday ? ' · Hari ini' : ''}</span>
+                  <span class="num text-[10px] subtle-txt truncate">${formatNum(d.orderCount)} psn • ${formatNum(d.units)} unit${fbMark}</span>
+                </div>
+                <span class="num idr-nowrap text-xs font-semibold shrink-0">${formatIDR(d.amount)}</span>
+              </div>
+              <div class="settle-bar-track">
+                <div class="settle-bar-fill ${d.isToday ? 'is-today' : ''}" style="transform: scaleX(${d.amount > 0 ? ratio.toFixed(3) : 0})"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      if (toggleBtn) {
+        if (s.dailyDisbursed.length > 7) {
+          toggleBtn.classList.remove('hidden');
+          toggleBtn.textContent = showAllDisbursedDays ? 'Ringkas (7 hari)' : `Lihat semua (${formatNum(s.dailyDisbursed.length)} hari)`;
+        } else {
+          toggleBtn.classList.add('hidden');
+        }
+      }
+    }
+  }
+  if (reconTextEl) {
+    const undatedNote = s.reconciliation.undatedPaidRows > 0 ? ` • Tanpa tgl: ${formatIDR(s.reconciliation.undatedPaidAmount)}` : '';
+    reconTextEl.textContent = `Total harian: ${formatIDR(s.reconciliation.dailyDisbursedSum)} / Sudah dibayar: ${formatIDR(s.reconciliation.totalPaidCommission)}${undatedNote}`;
+  }
+
+  // Sub-tab 2: Cair Hari Ini
+  const todayListEl = document.getElementById('settleTodayOrdersList');
+  if (todayListEl) {
+    if (!s.todayDisbursed.orders.length) {
+      const reason = s.isStaleFile && s.maxReportIso
+        ? `File terakhir memuat data hingga ${formatDateDisplay(parseDateValue(s.maxReportIso))}.`
+        : s.usedOrderDateFallback
+          ? 'Kolom Commission settlement date tidak tersedia pada file ini.'
+          : `Belum ada pesanan yang cair pada ${formatDateDisplay(parseDateValue(s.todayIso))}.`;
+      todayListEl.innerHTML = `<p class="py-5 text-center text-xs muted">${escapeHtml(reason)}</p>`;
+    } else {
+      todayListEl.innerHTML = s.todayDisbursed.orders
+        .map((o) => {
+          const lagStr = o.lagDays !== null ? `${o.lagDays} hr` : '—';
+          return formatSettlementOrderRow(o, lagStr, 'text-[var(--sem-paid)]');
+        })
+        .join('');
+    }
+  }
+
+  // Sub-tab 3: Proyeksi (PROCESSING / Pending ONLY, mutually exclusive buckets)
+  const projListEl = document.getElementById('settleProjectionList');
+  const projFootEl = document.getElementById('settleProjectionFootnote');
+  if (projListEl) {
+    const { buckets, upcomingDays } = s.projection;
+    const renderGroup = (title, sub, bucket, defaultOpen = false, badgeFn = null) => {
+      if (!bucket.orderCount) return '';
+      const rows = bucket.orders
+        .slice(0, 40)
+        .map((o) => formatSettlementOrderRow(o, badgeFn ? badgeFn(o) : `Est. ${o.expectedLabel || '-'}`, ''))
+        .join('');
+      const moreNote = bucket.orderCount > 40 ? `<p class="pt-2 text-[10px] subtle-txt">Menampilkan 40 dari ${formatNum(bucket.orderCount)} pesanan.</p>` : '';
+      return `
+        <details class="rounded-lg border border-[var(--border-hairline)] px-3 py-2.5"${defaultOpen ? ' open' : ''}>
+          <summary class="flex items-center justify-between gap-2 select-none list-none">
+            <div class="min-w-0">
+              <p class="text-xs font-medium truncate">${escapeHtml(title)}</p>
+              <p class="text-[10px] subtle-txt truncate">${escapeHtml(sub)} • ${formatNum(bucket.orderCount)} psn</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="num idr-nowrap text-xs font-semibold">${formatIDR(bucket.amount)}</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 subtle-txt acc-chevron"></i>
+            </div>
+          </summary>
+          <div class="mt-2 pt-2 border-t border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">${rows}${moreNote}</div>
+        </details>
+      `;
+    };
+
+    const upcomingHtml = upcomingDays.length
+      ? `
+        <details class="rounded-lg border border-[var(--border-hairline)] px-3 py-2.5"${buckets.TODAY_EXACT.orderCount === 0 && buckets.TODAY_WINDOW.orderCount === 0 ? ' open' : ''}>
+          <summary class="flex items-center justify-between gap-2 select-none list-none">
+            <div class="min-w-0">
+              <p class="text-xs font-medium truncate">7 Hari Mendatang</p>
+              <p class="text-[10px] subtle-txt truncate">${escapeHtml(upcomingDays[0].label)}–${escapeHtml(upcomingDays[upcomingDays.length - 1].label)} • ${formatNum(buckets.NEXT_7D.orderCount)} psn</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="num idr-nowrap text-xs font-semibold">${formatIDR(buckets.NEXT_7D.amount)}</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 subtle-txt acc-chevron"></i>
+            </div>
+          </summary>
+          <div class="mt-2 pt-2 border-t border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
+            ${upcomingDays
+              .map(
+                (day) => `
+                <details class="py-2 first:pt-0.5 last:pb-0.5">
+                  <summary class="flex items-center justify-between gap-2 select-none list-none text-xs">
+                    <span class="num font-medium">${escapeHtml(day.label)} <span class="subtle-txt font-normal text-[10px]">• ${formatNum(day.orderCount)} psn</span></span>
+                    <span class="num idr-nowrap font-semibold">${formatIDR(day.amount)}</span>
+                  </summary>
+                  <div class="mt-1.5 pl-2 border-l border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
+                    ${day.orders.slice(0, 25).map((o) => formatSettlementOrderRow(o, `lag ${o.lagMedianDays}h${o.lagSource === 'store' ? ' toko' : ''}`, '')).join('')}
+                  </div>
+                </details>
+              `
+              )
+              .join('')}
+          </div>
+        </details>
+      `
+      : '';
+
+    const parts = [
+      renderGroup('Jatuh Tempo Hari Ini', 'orderDate + median = hari ini', buckets.TODAY_EXACT, true, (o) => `median ${o.lagMedianDays} hr`),
+      renderGroup('Masuk Rentang P25–P75', 'median > hari ini, P25 ≤ hari ini', buckets.TODAY_WINDOW, buckets.TODAY_EXACT.orderCount === 0, (o) => `est. ${o.expectedLabel}`),
+      renderGroup('Overdue (> median)', 'melewati median historis', buckets.OVERDUE, false, (o) => `+${Math.abs(o.daysFromToday)} hr`),
+      upcomingHtml,
+    ].filter(Boolean);
+
+    if (!parts.length) {
+      const msg = !s.lagModel.global.hasEnoughData
+        ? 'Belum cukup riwayat pesanan PAID bertanggal cair untuk memproyeksikan pipeline Pending.'
+        : s.projection.totalPendingOrders === 0
+          ? 'Tidak ada pesanan Dalam proses (Pending) pada filter aktif.'
+          : 'Tidak ada pesanan Pending yang jatuh tempo dalam 7 hari ke depan.';
+      projListEl.innerHTML = `<p class="py-5 text-center text-xs muted">${escapeHtml(msg)}</p>`;
+    } else {
+      projListEl.innerHTML = parts.join('');
+    }
+  }
+  if (projFootEl) {
+    const bits = [];
+    if (s.lagModel.global.hasEnoughData) {
+      bits.push(`Model lag: global n=${formatNum(s.lagModel.global.count)} (${s.lagModel.global.medianRaw} hr, P25–P75 ${s.lagModel.global.p25Raw}–${s.lagModel.global.p75Raw} hr)${s.lagModel.storeCountWithModel > 0 ? `, ${s.lagModel.storeCountWithModel} toko memakai lag spesifik (n≥3)` : ''}.`);
+    }
+    if (s.projection.buckets.BEYOND_7D.orderCount > 0) {
+      bits.push(`>7 hari: ${formatNum(s.projection.buckets.BEYOND_7D.orderCount)} psn (${formatIDR(s.projection.buckets.BEYOND_7D.amount)}).`);
+    }
+    bits.push(`Belum dibayar (AwaitingPayment) dipisahkan dari proyeksi Pending: ${formatNum(s.unpaidExcluded.orderCount)} psn (${formatIDR(s.unpaidExcluded.amount)}).`);
+    projFootEl.textContent = bits.join(' ');
+  }
+
+  syncSettlementSubTabs();
+  refreshIcons();
+}
+
 export function renderProductsAndShops(data) {
   const prods = aggregateProducts(data);
   const metric = state.productChartMetric;
@@ -876,6 +1139,7 @@ export function renderDashboard() {
   renderTrendChart(data);
   renderStatusBreakdown(data);
   renderTimePatternChart(data);
+  renderSettlementSection(data);
   renderProductsAndShops(data);
   renderBusinessInsights(data, pop);
   renderOrdersTab(data);
@@ -1349,6 +1613,17 @@ export function bindEvents() {
   document.getElementById('productChartMetric')?.addEventListener('change', (e) => {
     state.productChartMetric = e.target.value;
     renderProductsAndShops(state.filteredRecords);
+  });
+
+  document.querySelectorAll('.settle-tab-btn').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      activeSettlementTab = btn.dataset.settleTab || 'daily';
+      syncSettlementSubTabs();
+    })
+  );
+  document.getElementById('btnToggleSettleAllDays')?.addEventListener('click', () => {
+    showAllDisbursedDays = !showAllDisbursedDays;
+    renderSettlementSection(state.filteredRecords);
   });
 
   const prodSearchEl = document.getElementById('productSearch');

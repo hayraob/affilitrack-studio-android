@@ -513,6 +513,33 @@ html:not(.dark) .kpi-bar-track {
   transition: transform 0.56s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Daily Disbursed & Payout Projection (Matte Monochrome) */
+.settle-summary-strip {
+  background-color: var(--bg-surface);
+}
+.settle-bar-track {
+  height: 4px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+html:not(.dark) .settle-bar-track {
+  background-color: rgba(9, 9, 11, 0.08);
+}
+.settle-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 9999px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background-color: var(--accent-primary);
+  opacity: 0.72;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.settle-bar-fill.is-today {
+  opacity: 1;
+}
+
 /* Interactive Buttons */
 .btn-primary {
   background-color: var(--accent-primary);
@@ -810,7 +837,8 @@ html.dark .mob-active-indicator::after {
 .gran-btn,
 .time-btn,
 .radar-filter-btn,
-.ai-speed-toggle-btn {
+.ai-speed-toggle-btn,
+.settle-tab-btn {
   position: relative;
   z-index: 1;
   white-space: nowrap;
@@ -820,7 +848,8 @@ html.dark .mob-active-indicator::after {
 .gran-btn:active,
 .time-btn:active,
 .radar-filter-btn:active,
-.ai-speed-toggle-btn:active {
+.ai-speed-toggle-btn:active,
+.settle-tab-btn:active {
   transform: scale(0.97);
 }
 .preset-btn.is-seg-active,
@@ -829,6 +858,26 @@ html.dark .mob-active-indicator::after {
 .radar-filter-btn.is-seg-active,
 .ai-speed-toggle-btn.is-seg-active {
   color: var(--accent-primary-fg) !important;
+}
+
+/* Explicit contrast lock for Pencairan & Proyeksi sub-tabs */
+.settle-tab-btn {
+  background-color: transparent;
+  color: #52525b;
+}
+html.dark .settle-tab-btn {
+  background-color: transparent;
+  color: #a1a1aa;
+}
+.settle-tab-btn.is-seg-active {
+  background-color: #09090b !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+html.dark .settle-tab-btn.is-seg-active {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+  font-weight: 600;
 }
 
 /* Restrained Semantic Tonal Pills */
